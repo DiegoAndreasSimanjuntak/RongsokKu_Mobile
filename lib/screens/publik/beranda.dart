@@ -3,9 +3,49 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/barang_model.dart';
+import '../../services/database_service.dart';
 
 class BerandaScreen extends StatelessWidget {
   const BerandaScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const _BerandaContent();
+  }
+}
+
+class _BerandaContent extends StatefulWidget {
+  const _BerandaContent();
+
+  @override
+  State<_BerandaContent> createState() => _BerandaContentState();
+}
+
+class _BerandaContentState extends State<_BerandaContent> {
+  List<BarangModel> _indeks = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatHarga();
+  }
+
+  Future<void> _muatHarga() async {
+    try {
+      final items = await DatabaseService.instance.getBarang();
+      if (!mounted) return;
+      setState(() {
+        _indeks = items.take(3).toList();
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat harga pasar: $error');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +190,16 @@ class BerandaScreen extends StatelessWidget {
                                     T.label.copyWith(color: AppColors.merk700)),
                           ],
                         ),
+                        if (_loading)
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_indeks.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text('Harga belum tersedia', style: T.s),
+                          ),
                         for (final it in _indeks) ...[
                           const SizedBox(height: 12),
                           const Sep(),
@@ -169,36 +219,30 @@ class BerandaScreen extends StatelessWidget {
   }
 }
 
-const _indeks = [
-  ('📄', 'Kardus', '34 transaksi', 'Rp 2.400', 3.2),
-  ('🧴', 'Botol PET', '51 transaksi', 'Rp 4.100', 1.8),
-  ('🔩', 'Besi', '27 transaksi', 'Rp 5.300', -0.9),
-];
-
 class _IndeksRow extends StatelessWidget {
-  final (String, String, String, String, double) data;
+  final BarangModel data;
   const _IndeksRow(this.data);
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        EmojiTile(data.$1, size: 40),
+        EmojiTile(data.emoji, size: 40),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(data.$2, style: T.bodyBold),
-              Text(data.$3, style: T.s),
+              Text(data.name, style: T.bodyBold),
+              Text(data.category, style: T.s),
             ],
           ),
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(data.$4, style: T.bodyBold),
-            TrendText(data.$5),
+            Text(rupiah(data.indexPrice), style: T.bodyBold),
+            TrendText(0),
           ],
         ),
       ],

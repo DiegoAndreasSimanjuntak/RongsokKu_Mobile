@@ -3,6 +3,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/pengepul_model.dart';
+import '../../models/user_model.dart';
+import '../../services/database_service.dart';
 
 class DaftarScreen extends StatefulWidget {
   const DaftarScreen({super.key});
@@ -13,6 +16,78 @@ class DaftarScreen extends StatefulWidget {
 
 class _DaftarScreenState extends State<DaftarScreen> {
   int _peran = 0; // 0 warga, 1 pengepul
+  final _nama = TextEditingController();
+  final _namaLapak = TextEditingController();
+  final _alamatLapak = TextEditingController();
+  final _wa = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nama.dispose();
+    _namaLapak.dispose();
+    _alamatLapak.dispose();
+    _wa.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _daftar() async {
+    if (_nama.text.trim().isEmpty ||
+        _wa.text.trim().isEmpty ||
+        _email.text.trim().isEmpty ||
+        _password.text.length < 8 ||
+        (_peran == 1 &&
+            (_namaLapak.text.trim().isEmpty ||
+                _alamatLapak.text.trim().isEmpty))) {
+      toast(context, 'Lengkapi semua data wajib; kata sandi minimal 8 karakter');
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final service = DatabaseService.instance;
+      final user = await service.createUser(
+        UserModel(
+          name: _nama.text.trim(),
+          email: _email.text.trim(),
+          phone: _wa.text.trim(),
+          role: _peran == 0 ? 'warga' : 'pengepul',
+          status: _peran == 0 ? 'active' : 'pending',
+        ),
+        password: _password.text,
+      );
+      service.currentUser = user;
+      if (_peran == 1) {
+        await service.createPengepul(PengepulModel(
+          userId: user.id!,
+          name: _namaLapak.text.trim(),
+          owner: _nama.text.trim(),
+          phone: _wa.text.trim(),
+          address: _alamatLapak.text.trim(),
+          district: 'Karawang Barat',
+          openTime: '07.00',
+          closeTime: '17.00',
+          acceptedCategories: const [],
+          isOpen: true,
+        ));
+      }
+      if (!mounted) return;
+      toast(
+          context,
+          _peran == 0
+              ? 'Akun warga berhasil dibuat'
+              : 'Lapak terdaftar · menunggu verifikasi admin');
+      Navigator.pushNamed(context, _peran == 0 ? R.wDash : R.pDash);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal membuat akun: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,21 +124,26 @@ class _DaftarScreenState extends State<DaftarScreen> {
           const SizedBox(height: 22),
           const FieldLabel('Nama Lengkap'),
           const SizedBox(height: 8),
-          const AppTextField(hint: 'Nama sesuai KTP'),
+          AppTextField(hint: 'Nama sesuai KTP', controller: _nama),
           if (_peran == 1) ...[
             const SizedBox(height: 18),
             const FieldLabel('Nama Lapak'),
             const SizedBox(height: 8),
-            const AppTextField(hint: 'Contoh: Lapak Hijau Karawang'),
+            AppTextField(
+                hint: 'Contoh: Lapak Hijau Karawang',
+                controller: _namaLapak),
             const SizedBox(height: 18),
             const FieldLabel('Alamat Lapak'),
             const SizedBox(height: 8),
-            const AppTextField(hint: 'Nama jalan & nomor', maxLines: 2),
+            AppTextField(
+                hint: 'Nama jalan & nomor',
+                maxLines: 2,
+                controller: _alamatLapak),
           ],
           const SizedBox(height: 18),
           const FieldLabel('Nomor WhatsApp'),
           const SizedBox(height: 8),
-          const AppTextField(hint: '08xxxxxxxxxx'),
+          AppTextField(hint: '08xxxxxxxxxx', controller: _wa),
           const SizedBox(height: 18),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,11 +160,17 @@ class _DaftarScreenState extends State<DaftarScreen> {
           const SizedBox(height: 18),
           const FieldLabel('Alamat Email'),
           const SizedBox(height: 8),
-          const AppTextField(hint: 'nama@email.com'),
+          AppTextField(
+              hint: 'nama@email.com',
+              controller: _email,
+              keyboardType: TextInputType.emailAddress),
           const SizedBox(height: 18),
           const FieldLabel('Kata Sandi'),
           const SizedBox(height: 8),
-          const AppTextField(hint: 'Minimal 8 karakter', obscure: true),
+          AppTextField(
+              hint: 'Minimal 8 karakter',
+              obscure: true,
+              controller: _password),
           if (_peran == 1) ...[
             const SizedBox(height: 16),
             const InfoBox(
@@ -105,15 +191,7 @@ class _DaftarScreenState extends State<DaftarScreen> {
             children: [
               PrimaryButton(
                 label: 'Buat Akun',
-                onTap: () {
-                  toast(
-                      context,
-                      _peran == 0
-                          ? 'Akun warga berhasil dibuat'
-                          : 'Lapak terdaftar · menunggu verifikasi admin');
-                  Navigator.pushNamed(
-                      context, _peran == 0 ? R.wDash : R.pDash);
-                },
+                onTap: _saving ? () {} : _daftar,
               ),
               const SizedBox(height: 12),
               GestureDetector(

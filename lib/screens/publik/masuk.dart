@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../services/database_service.dart';
 
 class MasukScreen extends StatefulWidget {
   const MasukScreen({super.key});
@@ -11,7 +12,50 @@ class MasukScreen extends StatefulWidget {
 }
 
 class _MasukScreenState extends State<MasukScreen> {
+  static const _demoPassword = 'Demo12345!';
   bool _ingat = true;
+  bool _loading = false;
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _masuk() async {
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
+      toast(context, 'Masukkan email dan kata sandi');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final user = await DatabaseService.instance.login(
+        _email.text.trim(),
+        _password.text,
+      );
+      DatabaseService.instance.currentUser = user;
+      if (!mounted) return;
+      final route = switch (user.role) {
+        'admin' => R.adDash,
+        'pengepul' => R.pDash,
+        _ => R.wDash,
+      };
+      Navigator.pushNamedAndRemoveUntil(context, route, (route) => false);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal masuk: $error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _masukDemo(String email) async {
+    _email.text = email;
+    _password.text = _demoPassword;
+    await _masuk();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,11 +75,19 @@ class _MasukScreenState extends State<MasukScreen> {
             const SizedBox(height: 28),
             const FieldLabel('Email'),
             const SizedBox(height: 8),
-            const AppTextField(hint: 'siti@warga.test'),
+            AppTextField(
+              hint: 'demo.warga@rongsokku.test',
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+            ),
             const SizedBox(height: 18),
             const FieldLabel('Kata sandi'),
             const SizedBox(height: 8),
-            const AppTextField(hint: '••••••••', obscure: true),
+            AppTextField(
+              hint: '••••••••',
+              obscure: true,
+              controller: _password,
+            ),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -47,57 +99,70 @@ class _MasukScreenState extends State<MasukScreen> {
                         width: 20,
                         height: 20,
                         decoration: BoxDecoration(
-                          color: _ingat ? AppColors.emerald : Colors.transparent,
+                          color: _ingat
+                              ? AppColors.emerald
+                              : Colors.transparent,
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                              color: _ingat ? AppColors.emerald : AppColors.line,
-                              width: 1.6),
+                            color: _ingat ? AppColors.emerald : AppColors.line,
+                            width: 1.6,
+                          ),
                         ),
                         child: _ingat
-                            ? const Icon(Icons.check,
-                                size: 14, color: Colors.white)
+                            ? const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Colors.white,
+                              )
                             : null,
                       ),
                       const SizedBox(width: 8),
-                      const Text('Ingat saya',
-                          style: TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w600)),
+                      const Text(
+                        'Ingat saya',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 const Spacer(),
                 GestureDetector(
                   onTap: () {},
-                  child: const Text('Lupa sandi?',
-                      style: TextStyle(
-                          color: AppColors.emerald,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700)),
+                  child: const Text(
+                    'Lupa sandi?',
+                    style: TextStyle(
+                      color: AppColors.emerald,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 22),
-            PrimaryButton(
-              label: 'Masuk',
-              onTap: () => Navigator.pushNamed(context, R.wDash),
-            ),
+            PrimaryButton(label: 'Masuk', onTap: _loading ? () {} : _masuk),
             const SizedBox(height: 24),
             Row(
               children: const [
                 Expanded(child: Divider(color: AppColors.line)),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('Akun demo',
-                      style: TextStyle(
-                          color: AppColors.inkMuted, fontSize: 13)),
+                  child: Text(
+                    'Akun demo',
+                    style: TextStyle(color: AppColors.inkMuted, fontSize: 13),
+                  ),
                 ),
                 Expanded(child: Divider(color: AppColors.line)),
               ],
             ),
             const SizedBox(height: 6),
-            const Text('Klik salah satu akun di bawah untuk masuk',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.inkMuted, fontSize: 13)),
+            const Text(
+              'Ketuk akun demo untuk mengisi dan masuk',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.inkMuted, fontSize: 13),
+            ),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
@@ -108,11 +173,32 @@ class _MasukScreenState extends State<MasukScreen> {
               ),
               child: Column(
                 children: [
-                  _DemoRow('Warga', 'siti@warga.test', R.wDash),
+                  _DemoRow(
+                    'Warga',
+                    'demo.warga@rongsokku.test',
+                    _demoPassword,
+                    onTap: _loading
+                        ? () {}
+                        : () => _masukDemo('demo.warga@rongsokku.test'),
+                  ),
                   const Divider(height: 1, color: AppColors.line),
-                  _DemoRow('Pengepul', 'hijau@pengepul.test', R.pDash),
+                  _DemoRow(
+                    'Pengepul',
+                    'demo.pengepul@rongsokku.test',
+                    _demoPassword,
+                    onTap: _loading
+                        ? () {}
+                        : () => _masukDemo('demo.pengepul@rongsokku.test'),
+                  ),
                   const Divider(height: 1, color: AppColors.line),
-                  _DemoRow('Admin', 'admin@rongsokku.test', R.adDash),
+                  _DemoRow(
+                    'Admin',
+                    'demo.admin@rongsokku.test',
+                    _demoPassword,
+                    onTap: _loading
+                        ? () {}
+                        : () => _masukDemo('demo.admin@rongsokku.test'),
+                  ),
                 ],
               ),
             ),
@@ -123,14 +209,18 @@ class _MasukScreenState extends State<MasukScreen> {
                 child: Text.rich(
                   TextSpan(
                     style: const TextStyle(
-                        color: AppColors.inkMuted, fontSize: 14),
+                      color: AppColors.inkMuted,
+                      fontSize: 14,
+                    ),
                     children: const [
                       TextSpan(text: 'Belum punya akun? '),
                       TextSpan(
-                          text: 'Daftar sekarang',
-                          style: TextStyle(
-                              color: AppColors.emerald,
-                              fontWeight: FontWeight.w700)),
+                        text: 'Daftar sekarang',
+                        style: TextStyle(
+                          color: AppColors.emerald,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -146,24 +236,45 @@ class _MasukScreenState extends State<MasukScreen> {
 class _DemoRow extends StatelessWidget {
   final String role;
   final String email;
-  final String route;
-  const _DemoRow(this.role, this.email, this.route);
+  final String password;
+  final VoidCallback onTap;
+  const _DemoRow(this.role, this.email, this.password, {required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => Navigator.pushNamed(context, route),
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 13),
         child: Row(
           children: [
-            Text(role,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-            const Spacer(),
-            Text(email,
-                style: const TextStyle(
-                    color: AppColors.inkMuted, fontSize: 13.5)),
+            Text(
+              role,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    email,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: AppColors.inkMuted,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  Text(
+                    'Sandi: $password',
+                    style: const TextStyle(
+                      color: AppColors.inkMuted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

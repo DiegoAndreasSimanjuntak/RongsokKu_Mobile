@@ -1,20 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../models/sengketa_model.dart';
+import '../../models/topup_model.dart';
+import '../../models/pengepul_model.dart';
 import '../../routes.dart';
+import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import 'shell.dart';
 
 /// Tab "Lainnya" Admin: pintu masuk ke pengelolaan master data.
-class AdminMenuScreen extends StatelessWidget {
+class AdminMenuScreen extends StatefulWidget {
   const AdminMenuScreen({super.key});
 
+  @override
+  State<AdminMenuScreen> createState() => _AdminMenuScreenState();
+}
+
+class _AdminMenuScreenState extends State<AdminMenuScreen> {
+  int _pendingCollectors = 0;
+  int _pendingTopups = 0;
+  int _openDisputes = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatCounts();
+  }
+
+  Future<void> _muatCounts() async {
+    try {
+      final results = await Future.wait([
+        DatabaseService.instance.getPengepul(filters: {'is_verified': '0'}),
+        DatabaseService.instance.getTopups(filters: {'status': 'menunggu'}),
+        DatabaseService.instance.getSengketa(filters: {'status': 'menunggu'}),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _pendingCollectors = (results[0] as List<PengepulModel>).length;
+        _pendingTopups = (results[1] as List<TopupModel>).length;
+        _openDisputes = (results[2] as List<SengketaModel>).length;
+      });
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memuat antrean moderasi: $error');
+    }
+  }
+
   Future<void> _keluar(BuildContext context) async {
-    final ok = await confirmDialog(context,
-        title: 'Keluar dari akun admin?',
-        message: 'Kamu perlu masuk lagi untuk mengelola platform.',
-        confirm: 'Keluar',
-        icon: LucideIcons.logOut);
+    final ok = await confirmDialog(
+      context,
+      title: 'Keluar dari akun admin?',
+      message: 'Kamu perlu masuk lagi untuk mengelola platform.',
+      confirm: 'Keluar',
+      icon: LucideIcons.logOut,
+    );
     if (ok && context.mounted) {
       Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
     }
@@ -22,6 +61,7 @@ class AdminMenuScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final user = DatabaseService.instance.currentUser;
     return Scaffold(
       appBar: panelBar('Lainnya', 'Pengelolaan platform', notif: false),
       bottomNavigationBar: adminNav(context, 4),
@@ -31,23 +71,29 @@ class AdminMenuScreen extends StatelessWidget {
           AppCard(
             child: Row(
               children: [
-                const InitialAvatar('AD',
-                    size: 48,
-                    circle: true,
-                    bg: AppColors.slate900,
-                    fg: AppColors.putih),
+                const InitialAvatar(
+                  'AD',
+                  size: 48,
+                  circle: true,
+                  bg: AppColors.slate900,
+                  fg: AppColors.putih,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Admin RongsokKu', style: T.m),
-                      Text('admin@rongsokku.test', style: T.s),
+                      Text(user?.name ?? 'Admin RongsokKu', style: T.m),
+                      Text(user?.email ?? '', style: T.s),
                     ],
                   ),
                 ),
-                const Pill('Pengelola',
-                    bg: AppColors.merk50, fg: AppColors.merk700, fontSize: 10),
+                const Pill(
+                  'Pengelola',
+                  bg: AppColors.merk50,
+                  fg: AppColors.merk700,
+                  fontSize: 10,
+                ),
               ],
             ),
           ),
@@ -78,21 +124,21 @@ class AdminMenuScreen extends StatelessWidget {
                 MenuTile(
                   icon: LucideIcons.shieldCheck,
                   title: 'Verifikasi Pengepul',
-                  subtitle: '1 lapak menunggu',
+                  subtitle: '$_pendingCollectors lapak menunggu',
                   onTap: () => Navigator.pushNamed(context, R.verif),
                 ),
                 const Sep(),
                 MenuTile(
                   icon: LucideIcons.wallet,
                   title: 'Verifikasi Top-up',
-                  subtitle: 'Bukti transfer pengepul',
+                  subtitle: '$_pendingTopups top-up menunggu verifikasi',
                   onTap: () => goTab(context, R.topup, R.adDash),
                 ),
                 const Sep(),
                 MenuTile(
                   icon: LucideIcons.triangleAlert,
                   title: 'Sengketa',
-                  subtitle: '1 sengketa terbuka',
+                  subtitle: '$_openDisputes sengketa terbuka',
                   onTap: () => Navigator.pushNamed(context, R.sengketa),
                 ),
               ],

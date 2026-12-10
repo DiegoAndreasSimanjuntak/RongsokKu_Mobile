@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/barang_model.dart';
+import '../../services/database_service.dart';
 
 // CRUD Anggota 2 — Entitas pengelola: ADMIN (master jenis rongsok & harga acuan)
 //   Create : Tambah jenis rongsok
@@ -12,29 +14,37 @@ import '../../widgets.dart';
 
 /// Data jenis rongsok (hanya untuk tampilan).
 class JenisData {
+  int? id;
   String emoji, nama, kategori;
   int min, max, indeks;
   JenisData(this.emoji, this.nama, this.kategori, this.min, this.max,
-      this.indeks);
-  JenisData copy() => JenisData(emoji, nama, kategori, min, max, indeks);
+      this.indeks, {this.id});
+  JenisData copy() =>
+      JenisData(emoji, nama, kategori, min, max, indeks, id: id);
+
+  factory JenisData.fromModel(BarangModel item) => JenisData(
+        item.emoji,
+        item.name,
+        item.category,
+        item.priceMin,
+        item.priceMax,
+        item.indexPrice,
+        id: item.id,
+      );
+
+  BarangModel toModel() => BarangModel(
+        id: id,
+        name: nama,
+        category: kategori,
+        emoji: emoji,
+        priceMin: min,
+        priceMax: max,
+        indexPrice: indeks,
+      );
 }
 
 const kategoriList = ['Kertas', 'Plastik', 'Logam', 'Kaca', 'Kain', 'Elektronik'];
 const ikonList = ['📄', '📰', '📚', '🧴', '🪣', '🔩', '🥫', '🪙', '🍾', '🧺', '🔌', '📺', '📦', '♻️'];
-
-List<JenisData> contohJenis() => [
-      JenisData('📄', 'Kardus', 'Kertas', 1800, 2600, 2400),
-      JenisData('📰', 'Koran', 'Kertas', 2000, 3000, 2700),
-      JenisData('📚', 'HVS / Buku', 'Kertas', 2500, 3500, 3100),
-      JenisData('🧴', 'Botol PET', 'Plastik', 3500, 5000, 4100),
-      JenisData('🪣', 'Plastik Keras', 'Plastik', 2000, 3200, 2600),
-      JenisData('🔩', 'Besi', 'Logam', 4500, 6000, 5300),
-      JenisData('🥫', 'Aluminium', 'Logam', 10000, 14000, 12000),
-      JenisData('🪙', 'Tembaga', 'Logam', 85000, 95000, 92000),
-      JenisData('🍾', 'Botol Kaca', 'Kaca', 300, 700, 500),
-      JenisData('🧺', 'Kain Perca', 'Kain', 500, 1200, 900),
-      JenisData('🔌', 'Kabel', 'Elektronik', 8000, 12000, 10000),
-    ];
 
 String _ribu(int v) => rupiah(v).replaceFirst('Rp ', '');
 
@@ -48,17 +58,46 @@ class KelolaHargaScreen extends StatefulWidget {
 }
 
 class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
-  final _data = contohJenis();
+  final _data = <JenisData>[];
   int _filter = 0;
   String _cari = '';
+  bool _loading = true;
 
   List<String> get _filters => ['Semua', ...kategoriList];
 
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    try {
+      final items = await DatabaseService.instance.getBarang();
+      if (!mounted) return;
+      setState(() {
+        _data
+          ..clear()
+          ..addAll(items.map(JenisData.fromModel));
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat harga: $error');
+    }
+  }
+
   Future<void> _tambah() async {
     final r = await Navigator.pushNamed(context, R.adHargaForm);
-    if (r is JenisData && mounted) {
-      setState(() => _data.add(r));
+    if (r is! JenisData || !mounted) return;
+    try {
+      final saved = await DatabaseService.instance.createBarang(r.toModel());
+      if (!mounted) return;
+      setState(() => _data.add(JenisData.fromModel(saved)));
       toast(context, '"${r.nama}" ditambahkan ke ${r.kategori}');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menyimpan jenis: $error');
     }
   }
 
@@ -67,23 +106,48 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
         arguments: j.copy());
     if (!mounted) return;
     if (r == 'hapus') {
-      setState(() => _data.remove(j));
-      toast(context, '"${j.nama}" dihapus');
+      await _hapus(j, confirmed: true);
     } else if (r is JenisData) {
-      setState(() => _data[_data.indexOf(j)] = r);
-      toast(context, '"${r.nama}" diperbarui');
+      await _simpanEdit(j, r);
     }
   }
 
-  Future<void> _hapus(JenisData j) async {
-    final ok = await confirmDialog(context,
-        title: 'Hapus "${j.nama}"?',
-        message: 'Jenis ini hilang dari Pusat Harga dan tidak bisa dipilih '
-            'warga maupun pengepul. Harga beli lapak untuk jenis ini ikut '
-            'dihapus.');
-    if (!ok || !mounted) return;
-    setState(() => _data.remove(j));
-    toast(context, '"${j.nama}" dihapus');
+  Future<void> _simpanEdit(JenisData current, JenisData edited) async {
+    if (current.id == null) {
+      toast(context, 'ID jenis tidak tersedia; data tidak dapat diperbarui');
+      return;
+    }
+    try {
+      final saved = await DatabaseService.instance
+          .updateBarang(current.id!, edited.toModel());
+      if (!mounted) return;
+      setState(() => _data[_data.indexOf(current)] = JenisData.fromModel(saved));
+      toast(context, '"${saved.name}" diperbarui');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memperbarui jenis: $error');
+    }
+  }
+
+  Future<void> _hapus(JenisData j, {bool confirmed = false}) async {
+    if (!confirmed) {
+      final ok = await confirmDialog(context,
+          title: 'Hapus "${j.nama}"?',
+          message: 'Jenis ini hilang dari Pusat Harga dan tidak bisa dipilih '
+              'warga maupun pengepul.');
+      if (!ok || !mounted) return;
+    }
+    if (j.id == null) {
+      toast(context, 'ID jenis tidak tersedia; data tidak dapat dihapus');
+      return;
+    }
+    try {
+      await DatabaseService.instance.deleteBarang(j.id!);
+      if (!mounted) return;
+      setState(() => _data.remove(j));
+      toast(context, '"${j.nama}" dihapus');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menghapus jenis: $error');
+    }
   }
 
   @override
@@ -117,7 +181,12 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
             onSelected: (i) => setState(() => _filter = i),
           ),
           const SizedBox(height: 12),
-          if (groups.isEmpty)
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (groups.isEmpty)
             const EmptyState(
                 icon: LucideIcons.searchX,
                 title: 'Tidak ada jenis',

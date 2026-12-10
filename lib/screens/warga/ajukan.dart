@@ -3,6 +3,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/barang_model.dart';
+import '../../models/address_model.dart';
+import '../../models/pengepul_model.dart';
+import '../../models/transaksi_model.dart';
+import '../../services/database_service.dart';
 
 const _langkah = ['Pilih Pengepul', 'Barang', 'Alamat & Jadwal'];
 
@@ -18,6 +23,38 @@ class Ajukan1Screen extends StatefulWidget {
 class _Ajukan1State extends State<Ajukan1Screen> {
   int _tab = 0;
   int _pilih = 0;
+  List<PengepulModel> _lapak = [];
+  bool _loading = true;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _muat(ModalRoute.of(context)?.settings.arguments as PengepulModel?);
+  }
+
+  Future<void> _muat(PengepulModel? initialCollector) async {
+    try {
+      final items = await DatabaseService.instance.getPengepul(
+        filters: const {'is_verified': '1'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _lapak = items;
+        _loading = false;
+        final initialIndex = items.indexWhere(
+          (item) => item.id == initialCollector?.id,
+        );
+        _pilih = initialIndex < 0 ? 0 : initialIndex;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat pengepul: $error');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,13 +74,24 @@ class _Ajukan1State extends State<Ajukan1Screen> {
           Text(
             _tab == 0
                 ? 'Pengepul terdekat dari Adiarsa Timur, urut jarak. Harga yang '
-                    'tampil adalah harga beli lapak saat ini.'
+                      'tampil adalah harga beli lapak saat ini.'
                 : 'Permintaanmu disiarkan ke semua pengepul dalam radius 5 km. '
-                    'Pengepul pertama yang mengambil akan menjemput.',
+                      'Pengepul pertama yang mengambil akan menjemput.',
             style: T.s,
           ),
           const SizedBox(height: 12),
-          if (_tab == 0)
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_tab == 0 && _lapak.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.store,
+              title: 'Belum ada pengepul tersedia',
+              subtitle: 'Coba lagi setelah ada lapak terverifikasi.',
+            )
+          else if (_tab == 0)
             for (int i = 0; i < _lapak.length; i++) ...[
               _LapakOption(
                 data: _lapak[i],
@@ -57,25 +105,28 @@ class _Ajukan1State extends State<Ajukan1Screen> {
       bottomNavigationBar: BottomActions(
         child: PrimaryButton(
           label: 'Lanjut ke Barang',
-          onTap: () => Navigator.pushNamed(context, R.a2),
+          onTap: _lapak.isEmpty
+              ? () => toast(context, 'Pilih pengepul sebelum melanjutkan')
+              : () => Navigator.pushNamed(
+                  context,
+                  R.a2,
+                  arguments: _lapak[_pilih],
+                ),
         ),
       ),
     );
   }
 }
 
-const _lapak = [
-  ('Lapak Hijau Karawang', '0,8 km', '4,9', 'Kardus Rp 2.500 · PET Rp 4.000'),
-  ('Pengepul Jaya', '1,6 km', '4,8', 'Besi Rp 5.400 · Tembaga Rp 92.000'),
-  ('Barokah Jaya Mandiri', '2,3 km', '4,6', 'Kardus Rp 2.300 · Kain Rp 900'),
-];
-
 class _LapakOption extends StatelessWidget {
-  final (String, String, String, String) data;
+  final PengepulModel data;
   final bool selected;
   final VoidCallback onTap;
-  const _LapakOption(
-      {required this.data, required this.selected, required this.onTap});
+  const _LapakOption({
+    required this.data,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -96,15 +147,18 @@ class _LapakOption extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Flexible(child: Text(data.$1, style: T.bodyBold)),
+                    Flexible(child: Text(data.name, style: T.bodyBold)),
                     const SizedBox(width: 4),
                     const VerifiedBadge(),
                   ],
                 ),
                 const SizedBox(height: 4),
-                _JarakRating(data.$2, data.$3),
+                _JarakRating(data.distanceKm, data.rating),
                 const SizedBox(height: 4),
-                Text(data.$4, style: T.s.copyWith(color: AppColors.nilai700)),
+                Text(
+                  data.acceptedCategories.join(' · '),
+                  style: T.s.copyWith(color: AppColors.nilai700),
+                ),
               ],
             ),
           ),
@@ -126,8 +180,9 @@ class _Radio extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-            color: on ? AppColors.merk600 : AppColors.slate300,
-            width: on ? 6 : 1.5),
+          color: on ? AppColors.merk600 : AppColors.slate300,
+          width: on ? 6 : 1.5,
+        ),
         color: AppColors.putih,
       ),
     );
@@ -135,8 +190,8 @@ class _Radio extends StatelessWidget {
 }
 
 class _JarakRating extends StatelessWidget {
-  final String jarak;
-  final String rating;
+  final double jarak;
+  final double rating;
   const _JarakRating(this.jarak, this.rating);
   @override
   Widget build(BuildContext context) {
@@ -144,11 +199,11 @@ class _JarakRating extends StatelessWidget {
       children: [
         const Icon(LucideIcons.mapPin, size: 13, color: AppColors.slate500),
         const SizedBox(width: 3),
-        Text(jarak, style: T.s),
+        Text('${jarak.toStringAsFixed(1)} km', style: T.s),
         const SizedBox(width: 10),
         const Icon(LucideIcons.star, size: 13, color: AppColors.nilai500),
         const SizedBox(width: 3),
-        Text(rating, style: T.s),
+        Text(rating.toStringAsFixed(1), style: T.s),
       ],
     );
   }
@@ -158,15 +213,20 @@ class _Segmented extends StatelessWidget {
   final List<String> items;
   final int selected;
   final ValueChanged<int> onChanged;
-  const _Segmented(
-      {required this.items, required this.selected, required this.onChanged});
+  const _Segmented({
+    required this.items,
+    required this.selected,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-          color: AppColors.slate100, borderRadius: BorderRadius.circular(12)),
+        color: AppColors.slate100,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Row(
         children: [
           for (int i = 0; i < items.length; i++)
@@ -182,17 +242,21 @@ class _Segmented extends StatelessWidget {
                     boxShadow: i == selected
                         ? const [
                             BoxShadow(
-                                color: Color(0x140F172A),
-                                blurRadius: 3,
-                                offset: Offset(0, 1))
+                              color: Color(0x140F172A),
+                              blurRadius: 3,
+                              offset: Offset(0, 1),
+                            ),
                           ]
                         : null,
                   ),
-                  child: Text(items[i],
-                      style: T.label.copyWith(
-                          color: i == selected
-                              ? AppColors.slate900
-                              : AppColors.slate500)),
+                  child: Text(
+                    items[i],
+                    style: T.label.copyWith(
+                      color: i == selected
+                          ? AppColors.slate900
+                          : AppColors.slate500,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -213,14 +277,91 @@ class Ajukan2Screen extends StatefulWidget {
 
 class _Ajukan2State extends State<Ajukan2Screen> {
   int _kategori = 0;
-  final _qty = <String, int>{'Kardus': 10, 'Koran': 5, 'HVS / Buku': 0};
+  PengepulModel? _collector;
+  List<BarangModel> _barang = [];
+  final _qty = <int, int>{};
+  final _prices = <int, int>{};
+  bool _loading = true;
 
   int get _totalKg => _qty.values.fold(0, (a, b) => a + b);
   int get _estimasi =>
-      _barang.fold(0, (a, b) => a + (_qty[b.$2] ?? 0) * b.$3);
+      _barang.fold(0, (a, b) => a + (_qty[b.id] ?? 0) * _price(b));
+  List<String> get _categories =>
+      _barang.map((item) => item.category).toSet().toList()..sort();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_collector != null) return;
+    _collector = ModalRoute.of(context)?.settings.arguments as PengepulModel?;
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    try {
+      final service = DatabaseService.instance;
+      final materials = await service.getBarang();
+      final collectorId = _collector?.id;
+      final prices = collectorId == null
+          ? <dynamic>[]
+          : await service.getHargaPengepul(
+              filters: {'collector_id': '$collectorId'},
+            );
+      if (!mounted) return;
+      setState(() {
+        _barang = materials.where((item) => item.id != null).toList();
+        for (final item in materials) {
+          if (item.id != null) _qty[item.id!] = 0;
+        }
+        for (final price in prices) {
+          _prices[price.materialId] = price.price;
+        }
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat barang dan harga: $error');
+    }
+  }
+
+  int _price(BarangModel item) => _prices[item.id] ?? item.indexPrice;
+
+  void _lanjut() {
+    final selected = _barang
+        .where((item) => item.id != null && (_qty[item.id] ?? 0) > 0)
+        .map(
+          (item) => {
+            'material_id': item.id,
+            'name': item.name,
+            'emoji': item.emoji,
+            'price': _price(item),
+            'weight_kg': _qty[item.id],
+          },
+        )
+        .toList();
+    if (selected.isEmpty) {
+      toast(context, 'Pilih setidaknya satu barang');
+      return;
+    }
+    Navigator.pushNamed(
+      context,
+      R.a3,
+      arguments: {'collector': _collector, 'items': selected},
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final categories = _categories;
+    final shown = _barang
+        .where(
+          (item) =>
+              categories.isNotEmpty &&
+              item.category ==
+                  categories[_kategori.clamp(0, categories.length - 1).toInt()],
+        )
+        .toList();
     return Scaffold(
       appBar: subBar('Ajukan Penjemputan', 'Langkah 2 dari 3'),
       body: ListView(
@@ -231,45 +372,67 @@ class _Ajukan2State extends State<Ajukan2Screen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-                color: AppColors.merk50,
-                borderRadius: BorderRadius.circular(12)),
+              color: AppColors.merk50,
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Row(
               children: [
-                const Icon(LucideIcons.store,
-                    size: 16, color: AppColors.merk700),
+                const Icon(
+                  LucideIcons.store,
+                  size: 16,
+                  color: AppColors.merk700,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text('Lapak Hijau Karawang · 0,8 km',
-                      style: T.label.copyWith(color: AppColors.merk800)),
+                  child: Text(
+                    '${_collector?.name ?? 'Pengepul'} · ${_collector?.distanceKm.toStringAsFixed(1) ?? '0.0'} km',
+                    style: T.label.copyWith(color: AppColors.merk800),
+                  ),
                 ),
                 GestureDetector(
                   onTap: () => Navigator.pop(context),
-                  child: Text('Ganti',
-                      style: T.label.copyWith(color: AppColors.merk700)),
+                  child: Text(
+                    'Ganti',
+                    style: T.label.copyWith(color: AppColors.merk700),
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          FilterChips(
-            items: const ['Kertas', 'Plastik', 'Logam', 'Kaca', 'Kain'],
-            selected: _kategori,
-            onSelected: (i) => setState(() => _kategori = i),
-          ),
-          const SizedBox(height: 12),
-          for (final b in _barang) ...[
-            _BarangRow(
-              emoji: b.$1,
-              name: b.$2,
-              price: b.$3,
-              qty: _qty[b.$2]!,
-              onChanged: (v) => setState(() => _qty[b.$2] = v),
+          if (categories.isNotEmpty)
+            FilterChips(
+              items: categories,
+              selected: _kategori.clamp(0, categories.length - 1).toInt(),
+              onSelected: (i) => setState(() => _kategori = i),
             ),
-            const SizedBox(height: 12),
-          ],
+          const SizedBox(height: 12),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (shown.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.package,
+              title: 'Barang belum tersedia',
+              subtitle: 'Belum ada data barang untuk kategori ini.',
+            )
+          else
+            for (final item in shown) ...[
+              _BarangRow(
+                emoji: item.emoji,
+                name: item.name,
+                price: _price(item),
+                qty: _qty[item.id] ?? 0,
+                onChanged: (value) => setState(() => _qty[item.id!] = value),
+              ),
+              const SizedBox(height: 12),
+            ],
           const InfoBox(
             icon: LucideIcons.info,
-            text: 'Harga dikunci saat permintaan dikirim. Berat final '
+            text:
+                'Harga dikunci saat permintaan dikirim. Berat final '
                 'mengikuti hasil timbang di tempat.',
           ),
         ],
@@ -283,28 +446,20 @@ class _Ajukan2State extends State<Ajukan2Screen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Estimasi · $_totalKg kg', style: T.s),
-                  Text(rupiah(_estimasi),
-                      style: T.l.copyWith(color: AppColors.nilai700)),
+                  Text(
+                    rupiah(_estimasi),
+                    style: T.l.copyWith(color: AppColors.nilai700),
+                  ),
                 ],
               ),
             ),
-            PrimaryButton(
-              label: 'Lanjut',
-              expand: false,
-              onTap: () => Navigator.pushNamed(context, R.a3),
-            ),
+            PrimaryButton(label: 'Lanjut', expand: false, onTap: _lanjut),
           ],
         ),
       ),
     );
   }
 }
-
-const _barang = [
-  ('📄', 'Kardus', 2500),
-  ('📰', 'Koran', 2700),
-  ('📚', 'HVS / Buku', 3200),
-];
 
 class _BarangRow extends StatelessWidget {
   final String emoji;
@@ -336,8 +491,10 @@ class _BarangRow extends StatelessWidget {
               children: [
                 Text(name, style: T.bodyBold),
                 const SizedBox(height: 2),
-                Text('${rupiah(price)} /kg',
-                    style: T.s.copyWith(color: AppColors.nilai700)),
+                Text(
+                  '${rupiah(price)} /kg',
+                  style: T.s.copyWith(color: AppColors.nilai700),
+                ),
               ],
             ),
           ),
@@ -355,8 +512,10 @@ class _BarangRow extends StatelessWidget {
                   width: 52,
                   height: 34,
                   child: Center(
-                    child: Text('$qty kg',
-                        style: T.label.copyWith(color: AppColors.slate700)),
+                    child: Text(
+                      '$qty kg',
+                      style: T.label.copyWith(color: AppColors.slate700),
+                    ),
                   ),
                 ),
                 _StepBtn('+', filled: active, onTap: () => onChanged(qty + 1)),
@@ -383,9 +542,12 @@ class _StepBtn extends StatelessWidget {
         height: 34,
         alignment: Alignment.center,
         color: filled ? AppColors.merk600 : Colors.transparent,
-        child: Text(text,
-            style: T.bodyBold.copyWith(
-                color: filled ? AppColors.putih : AppColors.slate700)),
+        child: Text(
+          text,
+          style: T.bodyBold.copyWith(
+            color: filled ? AppColors.putih : AppColors.slate700,
+          ),
+        ),
       ),
     );
   }
@@ -404,19 +566,78 @@ class _Ajukan3State extends State<Ajukan3Screen> {
   int _hari = 2;
   int _jam = 1;
   int _alamat = 0;
+  final _catatan = TextEditingController();
+  final List<AddressModel> _addresses = [];
+  PengepulModel? _collector;
+  List<Map<String, dynamic>> _items = [];
+  bool _initialized = false;
+  bool _loading = true;
 
-  static const _alamatList = [
-    ('Rumah',
-        'Jl. Tuparev No. 21, RT 03/RW 05, dekat Masjid Al-Ikhlas, Adiarsa Timur, Karawang Barat'),
-    ('Warung', 'Jl. Kertabumi No. 5, Karawang Kulon, Karawang Barat'),
-  ];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map) {
+      _collector = args['collector'] as PengepulModel?;
+      final items = args['items'];
+      if (items is List) {
+        _items = items
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+      }
+    }
+    _muatAlamat();
+  }
+
+  @override
+  void dispose() {
+    _catatan.dispose();
+    super.dispose();
+  }
+
+  Future<void> _muatAlamat() async {
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (userId == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final addresses = await DatabaseService.instance.getAddresses(
+        filters: {'user_id': '$userId'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _addresses
+          ..clear()
+          ..addAll(addresses);
+        final primary = _addresses.indexWhere((item) => item.isPrimary);
+        _alamat = primary < 0 ? 0 : primary;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat alamat: $error');
+    }
+  }
+
+  String _addressDetail(AddressModel address) =>
+      '${address.detail}, ${address.kelurahan}, ${address.kecamatan}';
 
   Future<void> _pilihAlamat() async {
+    if (_addresses.isEmpty) {
+      toast(context, 'Tambahkan alamat penjemputan di profil terlebih dahulu');
+      return;
+    }
     final r = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: AppColors.putih,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -426,24 +647,28 @@ class _Ajukan3State extends State<Ajukan3Screen> {
             children: [
               Text('Pilih alamat jemput', style: T.m),
               const SizedBox(height: 12),
-              for (int i = 0; i < _alamatList.length; i++) ...[
+              for (int i = 0; i < _addresses.length; i++) ...[
                 AppCard(
                   onTap: () => Navigator.pop(ctx, i),
                   color: i == _alamat ? AppColors.merk50 : AppColors.putih,
-                  borderColor:
-                      i == _alamat ? AppColors.merk500 : AppColors.slate200,
+                  borderColor: i == _alamat
+                      ? AppColors.merk500
+                      : AppColors.slate200,
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
-                      const Icon(LucideIcons.mapPin,
-                          size: 18, color: AppColors.merk600),
+                      const Icon(
+                        LucideIcons.mapPin,
+                        size: 18,
+                        color: AppColors.merk600,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_alamatList[i].$1, style: T.bodyBold),
-                            Text(_alamatList[i].$2, style: T.s),
+                            Text(_addresses[i].label, style: T.bodyBold),
+                            Text(_addressDetail(_addresses[i]), style: T.s),
                           ],
                         ),
                       ),
@@ -470,6 +695,66 @@ class _Ajukan3State extends State<Ajukan3Screen> {
     if (r != null) setState(() => _alamat = r);
   }
 
+  Future<void> _kirimPermintaan() async {
+    final user = DatabaseService.instance.currentUser;
+    if (user?.id == null || _collector?.id == null) {
+      toast(context, 'Masuk dan pilih pengepul sebelum mengirim permintaan');
+      return;
+    }
+    if (_addresses.isEmpty || _items.isEmpty) {
+      toast(context, 'Lengkapi barang dan alamat penjemputan terlebih dahulu');
+      return;
+    }
+    final address = _addresses[_alamat.clamp(0, _addresses.length - 1).toInt()];
+    final totalWeight = _items.fold<double>(
+      0,
+      (total, item) =>
+          total + (num.tryParse(item['weight_kg']?.toString() ?? '') ?? 0),
+    );
+    final total = _items.fold<int>(
+      0,
+      (sum, item) =>
+          sum +
+          ((num.tryParse(item['weight_kg']?.toString() ?? '') ?? 0) *
+                  (num.tryParse(item['price']?.toString() ?? '') ?? 0))
+              .round(),
+    );
+    final date = DateTime.now().add(Duration(days: _hari + 1));
+    final dateOnly =
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final code = 'RSK-${DateTime.now().millisecondsSinceEpoch}';
+    try {
+      await DatabaseService.instance.createTransaksi(
+        TransaksiModel(
+          code: code,
+          userId: user!.id!,
+          collectorId: _collector!.id!,
+          status: 'menunggu',
+          pickupDate: dateOnly,
+          timeSlot: _jamList[_jam],
+          address: {
+            'label': address.label,
+            'detail': address.detail,
+            'kelurahan': address.kelurahan,
+            'kecamatan': address.kecamatan,
+            'patokan': address.patokan,
+          },
+          notes: _catatan.text.trim(),
+          items: _items,
+          estimatedWeight: totalWeight,
+          estimatedTotal: total,
+        ),
+      );
+      if (!mounted) return;
+      toast(context, 'Permintaan berhasil dikirim');
+      final nav = Navigator.of(context);
+      nav.popUntil((r) => r.settings.name == R.wDash || r.isFirst);
+      nav.pushNamed(R.wPermintaan);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengirim permintaan: $error');
+    }
+  }
+
   static const _hariList = [
     ('Kam', '2'),
     ('Jum', '3'),
@@ -486,6 +771,19 @@ class _Ajukan3State extends State<Ajukan3Screen> {
 
   @override
   Widget build(BuildContext context) {
+    final estimatedWeight = _items.fold<double>(
+      0,
+      (sum, item) =>
+          sum + (num.tryParse(item['weight_kg']?.toString() ?? '') ?? 0),
+    );
+    final estimatedTotal = _items.fold<int>(
+      0,
+      (sum, item) =>
+          sum +
+          ((num.tryParse(item['weight_kg']?.toString() ?? '') ?? 0) *
+                  (num.tryParse(item['price']?.toString() ?? '') ?? 0))
+              .round(),
+    );
     return Scaffold(
       appBar: subBar('Ajukan Penjemputan', 'Langkah 3 dari 3'),
       body: ListView(
@@ -500,22 +798,38 @@ class _Ajukan3State extends State<Ajukan3Screen> {
               children: [
                 Row(
                   children: [
-                    const Icon(LucideIcons.mapPin,
-                        size: 18, color: AppColors.merk600),
+                    const Icon(
+                      LucideIcons.mapPin,
+                      size: 18,
+                      color: AppColors.merk600,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: Text('Alamat jemput · ${_alamatList[_alamat].$1}',
-                            style: T.bodyBold)),
+                      child: Text(
+                        _addresses.isEmpty
+                            ? 'Alamat jemput belum tersedia'
+                            : 'Alamat jemput · ${_addresses[_alamat.clamp(0, _addresses.length - 1).toInt()].label}',
+                        style: T.bodyBold,
+                      ),
+                    ),
                     GestureDetector(
                       onTap: _pilihAlamat,
-                      child: Text('Ubah',
-                          style: T.label.copyWith(color: AppColors.merk700)),
+                      child: Text(
+                        'Ubah',
+                        style: T.label.copyWith(color: AppColors.merk700),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _alamatList[_alamat].$2,
+                  _addresses.isEmpty
+                      ? 'Tambahkan alamat lewat menu profil.'
+                      : _addressDetail(
+                          _addresses[_alamat
+                              .clamp(0, _addresses.length - 1)
+                              .toInt()],
+                        ),
                   style: T.s.copyWith(color: AppColors.slate600),
                 ),
               ],
@@ -537,23 +851,30 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                         color: i == _hari ? AppColors.merk600 : AppColors.putih,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                            color: i == _hari
-                                ? AppColors.merk600
-                                : AppColors.slate200),
+                          color: i == _hari
+                              ? AppColors.merk600
+                              : AppColors.slate200,
+                        ),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(_hariList[i].$1,
-                              style: T.s.copyWith(
-                                  color: i == _hari
-                                      ? AppColors.merk100
-                                      : AppColors.slate500)),
-                          Text(_hariList[i].$2,
-                              style: T.m.copyWith(
-                                  color: i == _hari
-                                      ? AppColors.putih
-                                      : AppColors.slate900)),
+                          Text(
+                            _hariList[i].$1,
+                            style: T.s.copyWith(
+                              color: i == _hari
+                                  ? AppColors.merk100
+                                  : AppColors.slate500,
+                            ),
+                          ),
+                          Text(
+                            _hariList[i].$2,
+                            style: T.m.copyWith(
+                              color: i == _hari
+                                  ? AppColors.putih
+                                  : AppColors.slate900,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -574,19 +895,24 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                   onTap: () => setState(() => _jam = i),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: i == _jam ? AppColors.merk600 : AppColors.putih,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                          color:
-                              i == _jam ? AppColors.merk600 : AppColors.slate200),
+                        color: i == _jam
+                            ? AppColors.merk600
+                            : AppColors.slate200,
+                      ),
                     ),
-                    child: Text(_jamList[i],
-                        style: T.label.copyWith(
-                            color: i == _jam
-                                ? AppColors.putih
-                                : AppColors.slate600)),
+                    child: Text(
+                      _jamList[i],
+                      style: T.label.copyWith(
+                        color: i == _jam ? AppColors.putih : AppColors.slate600,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -594,7 +920,10 @@ class _Ajukan3State extends State<Ajukan3Screen> {
           const SizedBox(height: 16),
           const FieldLabel('Catatan untuk pengepul (opsional)'),
           const SizedBox(height: 8),
-          const AppTextField(hint: 'Contoh: barang di garasi, bel rusak'),
+          AppTextField(
+            hint: 'Contoh: barang di garasi, bel rusak',
+            controller: _catatan,
+          ),
           const SizedBox(height: 16),
           CustomPaint(
             painter: DashedBorderPainter(),
@@ -602,12 +931,14 @@ class _Ajukan3State extends State<Ajukan3Screen> {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const IconBox(LucideIcons.upload,
-                      size: 40,
-                      iconSize: 18,
-                      bg: AppColors.slate50,
-                      fg: AppColors.slate600,
-                      radius: 12),
+                  const IconBox(
+                    LucideIcons.upload,
+                    size: 40,
+                    iconSize: 18,
+                    bg: AppColors.slate50,
+                    fg: AppColors.slate600,
+                    radius: 12,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -616,8 +947,9 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                         Text('Foto barang (opsional)', style: T.bodyBold),
                         const SizedBox(height: 2),
                         Text(
-                            'JPG/PNG maks. 2 MB, bantu pengepul menyiapkan armada',
-                            style: T.s),
+                          'JPG/PNG maks. 2 MB, bantu pengepul menyiapkan armada',
+                          style: T.s,
+                        ),
                       ],
                     ),
                   ),
@@ -634,21 +966,22 @@ class _Ajukan3State extends State<Ajukan3Screen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Lapak Hijau Karawang · 15 kg', style: T.s),
-                Text('± Rp 38.500',
-                    style: T.bodyBold.copyWith(color: AppColors.nilai700)),
+                Text(
+                  '${_collector?.name ?? 'Pengepul'} · ${estimatedWeight.toStringAsFixed(1)} kg',
+                  style: T.s,
+                ),
+                Text(
+                  '± ${rupiah(estimatedTotal)}',
+                  style: T.bodyBold.copyWith(color: AppColors.nilai700),
+                ),
               ],
             ),
             const SizedBox(height: 10),
             PrimaryButton(
               label: 'Kirim Permintaan',
-              onTap: () {
-                toast(context, 'Permintaan terkirim ke Lapak Hijau Karawang');
-                final nav = Navigator.of(context);
-                nav.popUntil(
-                    (r) => r.settings.name == R.wDash || r.isFirst);
-                nav.pushNamed(R.wPermintaan);
-              },
+              onTap: _loading
+                  ? () => toast(context, 'Alamat masih dimuat')
+                  : _kirimPermintaan,
             ),
           ],
         ),
@@ -666,7 +999,9 @@ class DashedBorderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rrect = RRect.fromRectAndRadius(
-        Offset.zero & size, Radius.circular(radius));
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
     canvas.drawRRect(rrect, Paint()..color = AppColors.putih);
     final paint = Paint()
       ..color = color

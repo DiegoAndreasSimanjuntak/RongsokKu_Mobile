@@ -3,16 +3,65 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import 'permintaan.dart' show contohPermintaan;
+import '../../models/transaksi_model.dart';
+import '../../services/database_service.dart';
+import 'permintaan.dart' show PermintaanData, statusInfo;
 import 'shell.dart';
 
-class WargaDashboard extends StatelessWidget {
+class WargaDashboard extends StatefulWidget {
   const WargaDashboard({super.key});
 
   @override
+  State<WargaDashboard> createState() => _WargaDashboardState();
+}
+
+class _WargaDashboardState extends State<WargaDashboard> {
+  List<TransaksiModel> _requests = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (userId == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final items = await DatabaseService.instance
+          .getTransaksi(filters: {'user_id': '$userId'});
+      if (!mounted) return;
+      setState(() {
+        _requests = items;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat ringkasan: $error');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final user = DatabaseService.instance.currentUser;
+    final completed = _requests.where((item) => item.status == 'selesai');
+    final totalReceived = completed.fold<int>(
+        0, (total, item) => total + (item.finalTotal ?? item.estimatedTotal));
+    final totalWeight =
+        _requests.fold<double>(0, (total, item) => total + item.estimatedWeight);
+    final active = _requests
+        .where((item) =>
+            item.status != 'selesai' && item.status != 'dibatalkan')
+        .take(2)
+        .map(PermintaanData.fromModel)
+        .toList();
     return Scaffold(
-      appBar: panelBar('Dashboard', 'Halo, Siti Aminah 👋'),
+      appBar: panelBar('Dashboard', 'Halo, ${user?.name ?? 'Warga'} 👋'),
       bottomNavigationBar: wargaNav(context, 0),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -32,16 +81,17 @@ class WargaDashboard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Total diterima bulan ini',
+                Text('Total diterima',
                     style: T.s.copyWith(color: AppColors.merk100)),
                 const SizedBox(height: 12),
-                Text('Rp 186.400', style: T.xl.copyWith(color: AppColors.putih)),
+                Text(rupiah(totalReceived),
+                    style: T.xl.copyWith(color: AppColors.putih)),
                 const SizedBox(height: 12),
-                const Row(
+                Row(
                   children: [
-                    _MiniPill('7 transaksi'),
+                    _MiniPill('${completed.length} transaksi'),
                     SizedBox(width: 8),
-                    _MiniPill('64 kg rongsok'),
+                    _MiniPill('${totalWeight.toStringAsFixed(1)} kg rongsok'),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -56,29 +106,36 @@ class WargaDashboard extends StatelessWidget {
           SectionHeader('Permintaan Berjalan',
               action: 'Lihat semua',
               onAction: () => goTab(context, R.wPermintaan, R.wDash)),
-          const SizedBox(height: 16),
-          RequestCard(
-            code: 'RSK-00131',
-            status: 'Dijadwalkan',
-            tone: Tone.sky,
-            title: 'Lapak Hijau Karawang',
-            schedule: 'Sab, 4 Okt · 09.00–11.00',
-            summary: '3 jenis · ±18 kg',
-            amount: '± Rp 42.600',
-            onTap: () => Navigator.pushNamed(context, R.wPermintaanDetail,
-                arguments: contohPermintaan()[1]),
-          ),
-          const SizedBox(height: 16),
-          RequestCard(
-            code: 'RSK-00127',
-            status: 'Menunggu Konfirmasi',
-            tone: Tone.violet,
-            title: 'Pengepul Jaya',
-            schedule: 'Hari ini · ditimbang 10.12',
-            summary: '2 jenis · 11,4 kg',
-            amount: 'Rp 32.700',
-            onTap: () => Navigator.pushNamed(context, R.wRinci),
-          ),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (active.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.inbox,
+              title: 'Belum ada permintaan berjalan',
+              subtitle: 'Ajukan penjemputan untuk mulai menjual rongsok.',
+            )
+          else
+            for (final request in active) ...[
+              const SizedBox(height: 12),
+              Builder(builder: (context) {
+                final (label, tone) = statusInfo(request.status);
+                return RequestCard(
+                  code: request.kode,
+                  status: label,
+                  tone: tone,
+                  title: request.lapak,
+                  schedule: request.jadwal,
+                  summary: '${request.jenis} jenis · ±${request.kg} kg',
+                  amount: '± ${rupiah(request.nilai)}',
+                  onTap: () => Navigator.pushNamed(
+                      context, R.wPermintaanDetail,
+                      arguments: request),
+                );
+              }),
+            ],
           const SizedBox(height: 16),
           const SectionHeader('Dampak Lingkunganmu'),
           const SizedBox(height: 16),
@@ -87,7 +144,7 @@ class WargaDashboard extends StatelessWidget {
               Expanded(
                 child: _DampakStat(
                   icon: LucideIcons.recycle,
-                  value: '64 kg',
+                  value: '${totalWeight.toStringAsFixed(1)} kg',
                   label: 'diselamatkan',
                   onTap: () => Navigator.pushNamed(context, R.dampak),
                 ),
@@ -96,7 +153,7 @@ class WargaDashboard extends StatelessWidget {
               Expanded(
                 child: _DampakStat(
                   icon: LucideIcons.leaf,
-                  value: '112 kg',
+                  value: '${(totalWeight * 1.75).toStringAsFixed(1)} kg',
                   label: 'CO₂ dicegah',
                   onTap: () => Navigator.pushNamed(context, R.dampak),
                 ),

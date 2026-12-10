@@ -1,190 +1,331 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../models/riwayat_transaksi_model.dart';
+import '../../models/sengketa_model.dart';
+import '../../models/transaksi_model.dart';
 import '../../routes.dart';
+import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 
-class RincianScreen extends StatelessWidget {
+class RincianScreen extends StatefulWidget {
   const RincianScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: subBar('RSK-00127', 'Pengepul Jaya'),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Status permintaan
-          AppCard(
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Status permintaan', style: T.bodyBold),
-                    const StatusPill('Menunggu Konfirmasi', tone: Tone.violet),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const _Tracker(
-                  labels: [
-                    'Diajukan',
-                    'Dijadwal',
-                    'Dijemput',
-                    'Ditimbang',
-                    'Selesai'
-                  ],
-                  current: 4,
-                ),
-              ],
-            ),
+  State<RincianScreen> createState() => _RincianScreenState();
+}
+
+class _RincianScreenState extends State<RincianScreen> {
+  TransaksiModel? _request;
+  bool _loading = true;
+  bool _saving = false;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _muat(ModalRoute.of(context)?.settings.arguments as TransaksiModel?);
+  }
+
+  Future<void> _muat(TransaksiModel? selected) async {
+    try {
+      if (selected == null) {
+        final userId = DatabaseService.instance.currentUser?.id;
+        if (userId == null) {
+          throw const DatabaseException(
+            'Silakan masuk untuk melihat transaksi.',
+          );
+        }
+        final requests = await DatabaseService.instance.getTransaksi(
+          filters: {'user_id': '$userId'},
+        );
+        selected = requests.cast<TransaksiModel?>().firstWhere(
+          (item) => item?.status == 'ditimbang',
+          orElse: () => null,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _request = selected;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat rincian transaksi: $error');
+    }
+  }
+
+  Future<void> _konfirmasi() async {
+    final request = _request;
+    if (request?.id == null) return;
+    setState(() => _saving = true);
+    try {
+      final completed = TransaksiModel(
+        id: request!.id,
+        code: request.code,
+        userId: request.userId,
+        collectorId: request.collectorId,
+        collectorName: request.collectorName,
+        userName: request.userName,
+        status: 'selesai',
+        pickupDate: request.pickupDate,
+        timeSlot: request.timeSlot,
+        address: request.address,
+        notes: request.notes,
+        cancelReason: request.cancelReason,
+        items: request.items,
+        estimatedWeight: request.estimatedWeight,
+        estimatedTotal: request.estimatedTotal,
+        finalWeight: request.finalWeight,
+        finalTotal: request.finalTotal,
+      );
+      final saved = await DatabaseService.instance.updateTransaksi(
+        request.id!,
+        completed,
+      );
+      final existing = await DatabaseService.instance.getRiwayatTransaksi(
+        filters: {'request_id': '${request.id}'},
+      );
+      if (existing.isEmpty) {
+        final total = saved.finalTotal ?? saved.estimatedTotal;
+        await DatabaseService.instance.createRiwayatTransaksi(
+          RiwayatTransaksiModel(
+            requestId: request.id!,
+            finalWeight: saved.finalWeight ?? saved.estimatedWeight,
+            finalTotal: total,
+            commission: (total * 0.05).round(),
+            details: {'items': saved.items},
           ),
-          const SizedBox(height: 12),
-          // Hasil timbang
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const IconBox(LucideIcons.scale,
-                        bg: AppColors.violet50, fg: AppColors.violet600),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Hasil timbang di tempat', style: T.bodyBold),
-                          Text('Hari ini, 10.12 · oleh Pak Darto', style: T.s),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                const _TimbangRow('Kardus', 'est. 10 kg → 8,6 kg · × Rp 2.500',
-                    'Rp 21.500'),
-                const SizedBox(height: 12),
-                const _TimbangRow('Botol PET',
-                    'est. 2 kg → 2,8 kg · × Rp 4.000', 'Rp 11.200'),
-                const SizedBox(height: 14),
-                const Sep(),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Total dibayar tunai',
-                        style: T.body.copyWith(color: AppColors.slate600)),
-                    Text('Rp 32.700',
-                        style: T.l.copyWith(color: AppColors.nilai700)),
-                  ],
-                ),
-              ],
+        );
+      }
+      if (!mounted) return;
+      toast(context, 'Transaksi berhasil dikonfirmasi');
+      Navigator.pushNamed(context, R.dampak);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengonfirmasi transaksi: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _ajukanSengketa() async {
+    final request = _request;
+    if (request?.id == null) return;
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final complaint = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ajukan sengketa'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            minLines: 3,
+            maxLines: 5,
+            decoration: const InputDecoration(
+              labelText: 'Jelaskan masalah',
+              alignLabelWithHint: true,
             ),
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Keterangan wajib diisi' : null,
           ),
-          const SizedBox(height: 12),
-          const InfoBox(
-            icon: LucideIcons.triangleAlert,
-            title: 'Berat Kardus 14% di bawah estimasi',
-            text: 'Ini hanya peringatan. Cek kembali timbangan bersama '
-                'pengepul sebelum konfirmasi.',
-            textColor: AppColors.slate600,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              Navigator.pop(context, controller.text.trim());
+            },
+            child: const Text('Kirim'),
           ),
         ],
       ),
-      bottomNavigationBar: BottomActions(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PrimaryButton(
-              label: 'Konfirmasi & Terima Tunai',
-              onTap: () => Navigator.pushNamed(context, R.dampak),
-            ),
-            const SizedBox(height: 10),
-            OutlineButton(
-              label: 'Ajukan Sengketa',
-              color: AppColors.rose600,
-              onTap: () {},
-            ),
-          ],
+    );
+    controller.dispose();
+    if (complaint == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await DatabaseService.instance.createSengketa(
+        SengketaModel(
+          code: 'SKT-${DateTime.now().millisecondsSinceEpoch}',
+          requestId: request!.id!,
+          complaint: complaint,
         ),
+      );
+      if (!mounted) return;
+      toast(context, 'Sengketa berhasil diajukan');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengajukan sengketa: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _statusLabel(String status) => switch (status) {
+    'menunggu' => 'Menunggu Respons',
+    'dijadwalkan' => 'Dijadwalkan',
+    'ditimbang' => 'Menunggu Konfirmasi',
+    'selesai' => 'Selesai',
+    'dibatalkan' => 'Dibatalkan',
+    _ => status,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final request = _request;
+    final total = request?.finalTotal ?? request?.estimatedTotal ?? 0;
+    return Scaffold(
+      appBar: subBar(
+        request?.code ?? 'Rincian Transaksi',
+        request?.collectorName ?? 'Data transaksi',
       ),
-    );
-  }
-}
-
-class _TimbangRow extends StatelessWidget {
-  final String name;
-  final String detail;
-  final String total;
-  const _TimbangRow(this.name, this.detail, this.total);
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: T.bodyBold),
-              const SizedBox(height: 2),
-              Text(detail, style: T.s),
-            ],
-          ),
-        ),
-        Text(total, style: T.bodyBold),
-      ],
-    );
-  }
-}
-
-/// Pelacak status 5 langkah; langkah aktif berwarna violet.
-class _Tracker extends StatelessWidget {
-  final List<String> labels;
-  final int current;
-  const _Tracker({required this.labels, required this.current});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (int i = 1; i <= labels.length; i++)
-          Expanded(
-            child: Column(
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : request == null
+          ? const EmptyState(
+              icon: LucideIcons.inbox,
+              title: 'Transaksi tidak tersedia',
+              subtitle: 'Belum ada hasil timbang untuk ditampilkan.',
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: i < current
-                        ? AppColors.merk600
-                        : i == current
-                            ? AppColors.violet600
-                            : AppColors.slate100,
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Status permintaan', style: T.bodyBold),
+                      const SizedBox(height: 8),
+                      StatusPill(
+                        _statusLabel(request.status),
+                        tone: request.status == 'selesai'
+                            ? Tone.merk
+                            : Tone.violet,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Jadwal · ${request.pickupDate} · ${request.timeSlot}',
+                        style: T.s,
+                      ),
+                      Text(
+                        request.address['detail']?.toString() ?? '',
+                        style: T.s,
+                      ),
+                    ],
                   ),
-                  child: i < current
-                      ? const Icon(LucideIcons.check,
-                          size: 14, color: AppColors.putih)
-                      : Text('$i',
-                          style: T.label.copyWith(
-                              color: i == current
-                                  ? AppColors.putih
-                                  : AppColors.slate400)),
                 ),
-                const SizedBox(height: 6),
-                Text(labels[i - 1],
-                    style: T.xs.copyWith(
-                        color: i <= current
-                            ? AppColors.slate700
-                            : AppColors.slate400)),
+                const SizedBox(height: 12),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const IconBox(
+                            LucideIcons.scale,
+                            bg: AppColors.violet50,
+                            fg: AppColors.violet600,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Hasil timbang di tempat',
+                              style: T.bodyBold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      for (int i = 0; i < request.items.length; i++) ...[
+                        if (i > 0) const Sep(),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      request.items[i]['name']?.toString() ??
+                                          'Barang',
+                                      style: T.bodyBold,
+                                    ),
+                                    Text(
+                                      '${request.items[i]['weight_kg'] ?? 0} kg · ${rupiah(int.tryParse(request.items[i]['price']?.toString() ?? '') ?? 0)}/kg',
+                                      style: T.s,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                rupiah(
+                                  ((double.tryParse(
+                                                request.items[i]['weight_kg']
+                                                        ?.toString() ??
+                                                    '',
+                                              ) ??
+                                              0) *
+                                          (int.tryParse(
+                                                request.items[i]['price']
+                                                        ?.toString() ??
+                                                    '',
+                                              ) ??
+                                              0))
+                                      .round(),
+                                ),
+                                style: T.bodyBold,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const Sep(),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Total dibayar tunai', style: T.body),
+                          Text(
+                            rupiah(total),
+                            style: T.l.copyWith(color: AppColors.nilai700),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ),
-      ],
+      bottomNavigationBar: request?.status == 'ditimbang'
+          ? BottomActions(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PrimaryButton(
+                    label: _saving
+                        ? 'Menyimpan...'
+                        : 'Konfirmasi & Terima Tunai',
+                    onTap: _saving ? () {} : _konfirmasi,
+                  ),
+                  const SizedBox(height: 10),
+                  OutlineButton(
+                    label: 'Ajukan Sengketa',
+                    color: AppColors.rose600,
+                    onTap: _saving ? () {} : _ajukanSengketa,
+                  ),
+                ],
+              ),
+            )
+          : null,
     );
   }
 }

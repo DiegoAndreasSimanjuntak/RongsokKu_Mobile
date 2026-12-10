@@ -1,123 +1,263 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
+import '../../models/barang_model.dart';
+import '../../models/harga_pengepul_model.dart';
+import '../../models/pengepul_model.dart';
+import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 
-class DetailScreen extends StatelessWidget {
+class DetailScreen extends StatefulWidget {
   const DetailScreen({super.key});
 
   @override
+  State<DetailScreen> createState() => _DetailScreenState();
+}
+
+class _DetailScreenState extends State<DetailScreen> {
+  PengepulModel? _collector;
+  List<BarangModel> _materials = [];
+  List<HargaPengepulModel> _prices = [];
+  bool _loading = true;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _muat(ModalRoute.of(context)?.settings.arguments as PengepulModel?);
+  }
+
+  Future<void> _muat(PengepulModel? collector) async {
+    if (collector?.id == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final result = await Future.wait([
+        DatabaseService.instance.getHargaPengepul(
+          filters: {'collector_id': '${collector!.id}'},
+        ),
+        DatabaseService.instance.getBarang(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _collector = collector;
+        _prices = result[0] as List<HargaPengepulModel>;
+        _materials = result[1] as List<BarangModel>;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat detail lapak: $error');
+    }
+  }
+
+  String _initials(String value) => value
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .take(2)
+      .map((part) => part[0].toUpperCase())
+      .join();
+
+  @override
   Widget build(BuildContext context) {
+    final collector = _collector;
     return Scaffold(
-      appBar: subBar('Lapak Hijau Karawang', 'Kec. Karawang Barat · 0,8 km'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        children: [
-          // Kartu identitas + statistik
-          AppCard(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const InitialAvatar('HK', size: 52),
-                    const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text('Lapak Hijau Karawang',
-                            style: TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.w800)),
-                        SizedBox(height: 4),
-                        VerifiedBadge(showText: true),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: const [
-                    Expanded(child: _Stat('4,9 ★', 'Rating')),
-                    _VDivider(),
-                    Expanded(child: _Stat('128', 'Transaksi')),
-                    _VDivider(),
-                    Expanded(child: _Stat('2,4 t', 'Terkumpul')),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          // Rekam jejak objektif
-          AppCard(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: const [
-                    Text('Rekam jejak objektif',
-                        style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w800)),
-                    Spacer(),
-                    Icon(LucideIcons.info,
-                        size: 18, color: AppColors.inkMuted),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const MetricBar(label: 'Kepatuhan harga', percent: 96),
-                const SizedBox(height: 14),
-                const MetricBar(label: 'Tepat waktu', percent: 91),
-                const SizedBox(height: 14),
-                const MetricBar(
-                    label: 'Tingkat penerimaan',
-                    percent: 88,
-                    color: AppColors.nilai500),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          // Harga beli per kg
-          AppCard(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: const [
-                    Text('Harga beli per kg',
-                        style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w800)),
-                    Spacer(),
-                    Text('Diperbarui kemarin',
-                        style: TextStyle(
-                            color: AppColors.inkMuted, fontSize: 12)),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _HargaRow(
-                  emoji: '📦',
-                  name: 'Kardus',
-                  indeks: 'Indeks Rp 2.400 · sesuai',
-                  price: 'Rp 2.500',
-                  note: '▲ di atas indeks',
-                  noteColor: AppColors.emerald,
-                ),
-                const Divider(height: 24, color: AppColors.line),
-                _HargaRow(
-                  emoji: '🧴',
-                  name: 'Botol PET',
-                  indeks: 'Indeks Rp 4.100 · sesuai',
-                  price: 'Rp 4.000',
-                  note: 'sesuai',
-                  noteColor: AppColors.inkMuted,
-                ),
-              ],
-            ),
-          ),
-        ],
+      appBar: subBar(
+        collector?.name ?? 'Detail Lapak',
+        collector == null
+            ? ''
+            : '${collector.district} · ${collector.distanceKm.toStringAsFixed(1)} km',
       ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : collector == null
+          ? const EmptyState(
+              icon: LucideIcons.store,
+              title: 'Lapak tidak tersedia',
+              subtitle: 'Pilih lapak dari daftar pengepul.',
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                // Kartu identitas + statistik
+                AppCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          InitialAvatar(_initials(collector.name), size: 52),
+                          const SizedBox(width: 14),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                collector.name,
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              const VerifiedBadge(showText: true),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _Stat(
+                              collector.rating.toStringAsFixed(1),
+                              'Rating',
+                            ),
+                          ),
+                          const _VDivider(),
+                          Expanded(
+                            child: _Stat(
+                              '${collector.transactionCount}',
+                              'Transaksi',
+                            ),
+                          ),
+                          const _VDivider(),
+                          Expanded(
+                            child: _Stat(
+                              '${collector.distanceKm.toStringAsFixed(1)} km',
+                              'Jarak',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Informasi lapak
+                AppCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: const [
+                          Text(
+                            'Informasi lapak',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Spacer(),
+                          Icon(
+                            LucideIcons.info,
+                            size: 18,
+                            color: AppColors.inkMuted,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '${collector.address}, ${collector.district}',
+                        style: const TextStyle(
+                          color: AppColors.inkMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        collector.isOpen
+                            ? 'Buka ${collector.openTime}–${collector.closeTime}'
+                            : 'Tutup sementara',
+                        style: TextStyle(
+                          color: collector.isOpen
+                              ? AppColors.emerald
+                              : AppColors.inkMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Harga beli per kg
+                AppCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: const [
+                          Text(
+                            'Harga beli per kg',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Spacer(),
+                          Text(
+                            'Harga aktif',
+                            style: TextStyle(
+                              color: AppColors.inkMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      if (_prices.isEmpty)
+                        const Text(
+                          'Lapak belum mengatur harga beli.',
+                          style: TextStyle(
+                            color: AppColors.inkMuted,
+                            fontSize: 13,
+                          ),
+                        )
+                      else
+                        for (int i = 0; i < _prices.length; i++) ...[
+                          if (i > 0)
+                            const Divider(height: 24, color: AppColors.line),
+                          Builder(
+                            builder: (context) {
+                              final price = _prices[i];
+                              BarangModel? material;
+                              for (final item in _materials) {
+                                if (item.id == price.materialId) {
+                                  material = item;
+                                  break;
+                                }
+                              }
+                              if (material == null) {
+                                return const SizedBox.shrink();
+                              }
+                              final above = price.price > material.indexPrice;
+                              return _HargaRow(
+                                emoji: material.emoji,
+                                name: material.name,
+                                indeks: 'Indeks ${rupiah(material.indexPrice)}',
+                                price: rupiah(price.price),
+                                note: above
+                                    ? 'di atas indeks'
+                                    : 'sesuai indeks',
+                                noteColor: above
+                                    ? AppColors.emerald
+                                    : AppColors.inkMuted,
+                              );
+                            },
+                          ),
+                        ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
       bottomNavigationBar: BottomActions(
         child: Row(
           children: [
@@ -130,15 +270,19 @@ class DetailScreen extends StatelessWidget {
               ),
               child: IconButton(
                 onPressed: () {},
-                icon: const Icon(LucideIcons.messageCircle,
-                    size: 20, color: AppColors.merk700),
+                icon: const Icon(
+                  LucideIcons.messageCircle,
+                  size: 20,
+                  color: AppColors.merk700,
+                ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: PrimaryButton(
                 label: 'Ajukan Penjemputan',
-                onTap: () => Navigator.pushNamed(context, R.a1),
+                onTap: () =>
+                    Navigator.pushNamed(context, R.a1, arguments: collector),
               ),
             ),
           ],
@@ -170,28 +314,37 @@ class _HargaRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 14.5)),
+              Text(
+                name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                ),
+              ),
               const SizedBox(height: 2),
-              Text(indeks,
-                  style: const TextStyle(
-                      color: AppColors.inkMuted, fontSize: 12)),
+              Text(
+                indeks,
+                style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
+              ),
             ],
           ),
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(price,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(
+              price,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
             const SizedBox(height: 2),
-            Text(note,
-                style: TextStyle(
-                    color: noteColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600)),
+            Text(
+              note,
+              style: TextStyle(
+                color: noteColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
       ],
@@ -208,11 +361,15 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(value,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
         const SizedBox(height: 3),
-        Text(label,
-            style: const TextStyle(color: AppColors.inkMuted, fontSize: 12)),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
+        ),
       ],
     );
   }

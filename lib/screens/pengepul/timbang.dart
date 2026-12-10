@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../models/transaksi_model.dart';
+import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 
@@ -11,16 +13,55 @@ class TimbangScreen extends StatefulWidget {
 }
 
 class _TimbangScreenState extends State<TimbangScreen> {
-  static const _saldo = 148500;
-  static const _items = [
-    ('Kardus', 10, 2500, '11,2'),
-    ('Koran', 5, 2700, '4,6'),
-    ('HVS / Buku', 3, 3200, '3,0'),
-  ];
+  TransaksiModel? _request;
+  final List<Map<String, dynamic>> _items = [];
+  final List<TextEditingController> _ctrl = [];
+  int _saldo = 0;
+  bool _initialized = false;
+  bool _saving = false;
 
-  late final _ctrl = [
-    for (final it in _items) TextEditingController(text: it.$4)
-  ];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    _request = ModalRoute.of(context)?.settings.arguments as TransaksiModel?;
+    final request = _request;
+    if (request != null) {
+      _items.addAll(request.items.map(Map<String, dynamic>.from));
+      for (final item in _items) {
+        _ctrl.add(
+          TextEditingController(text: item['weight_kg']?.toString() ?? '0'),
+        );
+      }
+      _muatSaldo(request.collectorId);
+    }
+  }
+
+  Future<void> _muatSaldo(int collectorId) async {
+    try {
+      final topups = await DatabaseService.instance.getTopups(
+        filters: {'collector_id': '$collectorId'},
+      );
+      final requests = await DatabaseService.instance.getTransaksi(
+        filters: {'collector_id': '$collectorId'},
+      );
+      final approved = topups
+          .where((topup) => topup.status == 'disetujui')
+          .fold<int>(0, (sum, topup) => sum + topup.amount);
+      final commissions = requests
+          .where((item) => item.status == 'selesai')
+          .fold<int>(
+            0,
+            (sum, item) =>
+                sum +
+                (((item.finalTotal ?? item.estimatedTotal) * 0.05).round()),
+          );
+      if (mounted) setState(() => _saldo = approved - commissions);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memuat saldo: $error');
+    }
+  }
 
   @override
   void dispose() {
@@ -30,141 +71,250 @@ class _TimbangScreenState extends State<TimbangScreen> {
     super.dispose();
   }
 
-  double _kg(int i) =>
-      double.tryParse(_ctrl[i].text.replaceAll(',', '.')) ?? 0;
+  double _kg(int i) => double.tryParse(_ctrl[i].text.replaceAll(',', '.')) ?? 0;
 
   int get _total => [
-        for (int i = 0; i < _items.length; i++) (_kg(i) * _items[i].$3).round()
-      ].fold(0, (a, b) => a + b);
+    for (int i = 0; i < _items.length; i++) (_kg(i) * _price(i)).round(),
+  ].fold(0, (a, b) => a + b);
+
+  int _price(int index) =>
+      int.tryParse(_items[index]['price']?.toString() ?? '') ?? 0;
+
+  double _estimatedKg(int index) =>
+      double.tryParse(_items[index]['weight_kg']?.toString() ?? '') ?? 0;
+
+  String _name(int index) => _items[index]['name']?.toString() ?? '';
+
+  String _initials(String value) => value
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .take(2)
+      .map((part) => part[0].toUpperCase())
+      .join();
+
+  Future<void> _simpanHasil() async {
+    final request = _request;
+    if (request?.id == null) {
+      toast(context, 'Permintaan tidak ditemukan');
+      return;
+    }
+    if (_items.isEmpty) {
+      toast(
+        context,
+        'Isi hasil timbang setiap barang dengan angka lebih dari 0',
+      );
+      return;
+    }
+    for (var index = 0; index < _ctrl.length; index++) {
+      if (_kg(index) <= 0) {
+        toast(
+          context,
+          'Isi hasil timbang setiap barang dengan angka lebih dari 0',
+        );
+        return;
+      }
+    }
+    final updatedItems = [
+      for (int index = 0; index < _items.length; index++)
+        {..._items[index], 'weight_kg': _kg(index)},
+    ];
+    final totalWeight = [
+      for (int index = 0; index < _items.length; index++) _kg(index),
+    ].fold<double>(0, (sum, value) => sum + value);
+    final updated = TransaksiModel(
+      id: request!.id,
+      code: request.code,
+      userId: request.userId,
+      collectorId: request.collectorId,
+      collectorName: request.collectorName,
+      userName: request.userName,
+      status: 'ditimbang',
+      pickupDate: request.pickupDate,
+      timeSlot: request.timeSlot,
+      address: request.address,
+      notes: request.notes,
+      cancelReason: request.cancelReason,
+      items: updatedItems,
+      estimatedWeight: totalWeight,
+      estimatedTotal: _total,
+      finalWeight: totalWeight,
+      finalTotal: _total,
+    );
+    setState(() => _saving = true);
+    try {
+      await DatabaseService.instance.updateTransaksi(request.id!, updated);
+      if (!mounted) return;
+      toast(context, 'Hasil timbang berhasil dikirim ke warga');
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menyimpan hasil timbang: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final total = _total;
     final komisi = (total * 0.05).round();
+    final request = _request;
     return Scaffold(
-      appBar: subBar('RSK-00131', 'Siti Aminah · Adiarsa Timur'),
+      appBar: subBar(
+        request?.code ?? 'Permintaan',
+        request?.userName ?? 'Data tidak tersedia',
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Kartu warga
-          AppCard(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const InitialAvatar('SA',
+          if (request == null)
+            const EmptyState(
+              icon: LucideIcons.inbox,
+              title: 'Permintaan tidak tersedia',
+              subtitle: 'Buka permintaan dari daftar pengepul.',
+            )
+          else ...[
+            // Kartu warga
+            AppCard(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      InitialAvatar(
+                        _initials(request.userName),
                         size: 40,
                         circle: true,
                         bg: AppColors.nilai100,
-                        fg: AppColors.nilai700),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Siti Aminah', style: T.bodyBold),
-                          Text('Jl. Tuparev No. 21', style: T.s),
-                        ],
+                        fg: AppColors.nilai700,
                       ),
-                    ),
-                    const StatusPill('Sedang Dijemput', tone: Tone.violet),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PrimaryButton(
-                        label: 'WhatsApp',
-                        icon: LucideIcons.messageCircle,
-                        color: AppColors.merk50,
-                        fg: AppColors.merk700,
-                        onTap: () {},
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: PrimaryButton(
-                        label: 'Buka Peta',
-                        icon: LucideIcons.mapPin,
-                        color: AppColors.merk50,
-                        fg: AppColors.merk700,
-                        onTap: () {},
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Input hasil timbang
-          AppCard(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const IconBox(LucideIcons.scale,
-                        bg: AppColors.violet50, fg: AppColors.violet600),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Input hasil timbang', style: T.bodyBold),
-                          Text('Harga per kg terkunci sejak permintaan dikirim',
-                              style: T.s),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                for (int i = 0; i < _items.length; i++) ...[
-                  const SizedBox(height: 12),
-                  if (i > 0) ...[const Sep(), const SizedBox(height: 12)],
-                  Row(
-                    children: [
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_items[i].$1, style: T.bodyBold),
+                            Text(request.userName, style: T.bodyBold),
                             Text(
-                                'est. ${_items[i].$2} kg · ${rupiah(_items[i].$3)}/kg',
-                                style: T.s),
+                              request.address['detail']?.toString() ?? '',
+                              style: T.s,
+                            ),
                           ],
                         ),
                       ),
-                      _KgInput(
-                        controller: _ctrl[i],
-                        onChanged: () => setState(() {}),
+                      const StatusPill('Sedang Dijemput', tone: Tone.violet),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PrimaryButton(
+                          label: 'WhatsApp',
+                          icon: LucideIcons.messageCircle,
+                          color: AppColors.merk50,
+                          fg: AppColors.merk700,
+                          onTap: () {},
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: PrimaryButton(
+                          label: 'Buka Peta',
+                          icon: LucideIcons.mapPin,
+                          color: AppColors.merk50,
+                          fg: AppColors.merk700,
+                          onTap: () {},
+                        ),
                       ),
                     ],
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          // Ringkasan
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
+            const SizedBox(height: 12),
+            // Input hasil timbang
+            AppCard(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const IconBox(
+                        LucideIcons.scale,
+                        bg: AppColors.violet50,
+                        fg: AppColors.violet600,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Input hasil timbang', style: T.bodyBold),
+                            Text(
+                              'Harga per kg terkunci sejak permintaan dikirim',
+                              style: T.s,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  for (int i = 0; i < _items.length; i++) ...[
+                    const SizedBox(height: 12),
+                    if (i > 0) ...[const Sep(), const SizedBox(height: 12)],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_name(i), style: T.bodyBold),
+                              Text(
+                                'est. ${_estimatedKg(i)} kg · ${rupiah(_price(i))}/kg',
+                                style: T.s,
+                              ),
+                            ],
+                          ),
+                        ),
+                        _KgInput(
+                          controller: _ctrl[i],
+                          onChanged: () => setState(() {}),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Ringkasan
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
                 color: AppColors.slate100,
-                borderRadius: BorderRadius.circular(14)),
-            child: Column(
-              children: [
-                _SumRow('Total dibayar ke warga', rupiah(total),
-                    style: T.bodyBold),
-                const SizedBox(height: 8),
-                _SumRow('Komisi platform (5%)', '− ${rupiah(komisi)}',
-                    style: T.s.copyWith(color: AppColors.rose600)),
-                const SizedBox(height: 8),
-                _SumRow('Saldo setelah selesai', rupiah(_saldo - komisi),
-                    style: T.s.copyWith(color: AppColors.slate700)),
-              ],
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  _SumRow(
+                    'Total dibayar ke warga',
+                    rupiah(total),
+                    style: T.bodyBold,
+                  ),
+                  const SizedBox(height: 8),
+                  _SumRow(
+                    'Komisi platform (5%)',
+                    '− ${rupiah(komisi)}',
+                    style: T.s.copyWith(color: AppColors.rose600),
+                  ),
+                  const SizedBox(height: 8),
+                  _SumRow(
+                    'Saldo setelah selesai',
+                    rupiah(_saldo - komisi),
+                    style: T.s.copyWith(color: AppColors.slate700),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
       bottomNavigationBar: BottomActions(
@@ -172,14 +322,16 @@ class _TimbangScreenState extends State<TimbangScreen> {
           children: [
             Expanded(
               child: OutlineButton(
-                  label: 'Batal', onTap: () => Navigator.maybePop(context)),
+                label: 'Batal',
+                onTap: () => Navigator.maybePop(context),
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
               flex: 3,
               child: PrimaryButton(
                 label: 'Kirim Hasil ke Warga',
-                onTap: () => Navigator.maybePop(context),
+                onTap: _saving ? () {} : _simpanHasil,
               ),
             ),
           ],
@@ -243,8 +395,9 @@ class _KgInputState extends State<_KgInput> {
         color: AppColors.putih,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-            color: on ? AppColors.merk500 : AppColors.slate200,
-            width: on ? 1.5 : 1),
+          color: on ? AppColors.merk500 : AppColors.slate200,
+          width: on ? 1.5 : 1,
+        ),
       ),
       child: Row(
         children: [
@@ -253,14 +406,16 @@ class _KgInputState extends State<_KgInput> {
               controller: widget.controller,
               focusNode: _focus,
               onChanged: (_) => widget.onChanged(),
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textAlign: TextAlign.right,
               style: T.bodyBold,
               decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero),
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
             ),
           ),
           const SizedBox(width: 4),

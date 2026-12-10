@@ -2,16 +2,60 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/topup_model.dart';
+import '../../services/database_service.dart';
 import 'shell.dart';
 
 enum _St { menunggu, disetujui, ditolak }
 
 class _Topup {
-  final String kode, lapak, inisial, waktu, nominal, pengirim, catatan;
+  final int? id;
+  final int collectorId;
+  final String kode, lapak, inisial, waktu, nominal, pengirim, catatan, bukti;
+  final int amount;
   _St status;
-  _Topup(this.kode, this.lapak, this.inisial, this.waktu, this.nominal,
-      this.pengirim, this.status,
-      [this.catatan = '']);
+  _Topup({
+    required this.id,
+    required this.collectorId,
+    required this.kode,
+    required this.lapak,
+    required this.inisial,
+    required this.waktu,
+    required this.nominal,
+    required this.amount,
+    required this.pengirim,
+    required this.status,
+    required this.catatan,
+    required this.bukti,
+  });
+
+  factory _Topup.fromModel(TopupModel model) {
+    final name = model.collectorName;
+    final initials = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
+    return _Topup(
+      id: model.id,
+      collectorId: model.collectorId,
+      kode: model.code,
+      lapak: name,
+      inisial: initials,
+      waktu: model.createdAt,
+      nominal: rupiah(model.amount),
+      amount: model.amount,
+      pengirim: model.sender,
+      status: _St.values.firstWhere(
+        (value) => value.name == model.status,
+        orElse: () => _St.menunggu,
+      ),
+      catatan: model.note,
+      bukti: model.proofImage,
+    );
+  }
 }
 
 class TopupScreen extends StatefulWidget {
@@ -23,30 +67,74 @@ class TopupScreen extends StatefulWidget {
 
 class _TopupScreenState extends State<TopupScreen> {
   int _filter = 0;
+  final _data = <_Topup>[];
+  bool _loading = true;
 
-  final _data = [
-    _Topup('TOP-00042', 'Lapak Hijau Karawang', 'HK', 'Hari ini, 09.14',
-        'Rp 200.000', 'BRI · a.n. Darto Wijaya', _St.menunggu),
-    _Topup('TOP-00041', 'Lapak Hijau Karawang', 'HK', '28 Sep, 15.02',
-        'Rp 200.000', 'BRI · a.n. Darto Wijaya', _St.disetujui),
-    _Topup('TOP-00040', 'Barokah Jaya Mandiri', 'BJ', '27 Sep, 11.40',
-        'Rp 50.000', 'Mandiri · a.n. Hj. Siti Barokah', _St.ditolak,
-        'Nominal di bukti transfer tidak sesuai'),
-    _Topup('TOP-00039', 'Pengepul Jaya', 'PJ', '26 Sep, 08.21',
-        'Rp 150.000', 'BCA · a.n. Joko Prasetyo', _St.disetujui),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    try {
+      final items = await DatabaseService.instance.getTopups();
+      if (!mounted) return;
+      setState(() {
+        _data
+          ..clear()
+          ..addAll(items.map(_Topup.fromModel));
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat top-up: $error');
+    }
+  }
 
   int _count(_St s) => _data.where((t) => t.status == s).length;
 
-  void _putuskan(_Topup t, _St hasil) {
-    setState(() => t.status = hasil);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.slate900,
-      content: Text(hasil == _St.disetujui
-          ? '${t.kode} disetujui · saldo ${t.lapak} bertambah ${t.nominal}'
-          : '${t.kode} ditolak · pengepul akan diberi tahu'),
-    ));
+  Future<void> _putuskan(_Topup t, _St hasil) async {
+    if (t.id == null) {
+      toast(context, 'ID top-up tidak tersedia');
+      return;
+    }
+    try {
+      final saved = await DatabaseService.instance.updateTopup(
+        t.id!,
+        TopupModel(
+          id: t.id,
+          code: t.kode,
+          collectorId: t.collectorId,
+          amount: t.amount,
+          sender: t.pengirim,
+          status: hasil.name,
+          note: t.catatan,
+        ),
+      );
+      if (!mounted) return;
+      setState(
+        () => t.status = _St.values.firstWhere(
+          (value) => value.name == saved.status,
+          orElse: () => _St.menunggu,
+        ),
+      );
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memproses top-up: $error');
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.slate900,
+        content: Text(
+          hasil == _St.disetujui
+              ? '${t.kode} disetujui · saldo ${t.lapak} bertambah ${t.nominal}'
+              : '${t.kode} ditolak · pengepul akan diberi tahu',
+        ),
+      ),
+    );
   }
 
   @override
@@ -69,10 +157,22 @@ class _TopupScreenState extends State<TopupScreen> {
             onSelected: (i) => setState(() => _filter = i),
           ),
           const SizedBox(height: 12),
-          if (status == _St.menunggu) ...[
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (shown.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.wallet,
+              title: 'Tidak ada top-up di sini',
+              subtitle: 'Permintaan top-up akan muncul di halaman ini.',
+            ),
+          if (!_loading && shown.isNotEmpty && status == _St.menunggu) ...[
             const InfoBox(
               icon: LucideIcons.info,
-              text: 'Cocokkan nominal & nama pengirim dengan mutasi rekening '
+              text:
+                  'Cocokkan nominal & nama pengirim dengan mutasi rekening '
                   'RongsokKu sebelum menyetujui.',
               bg: AppColors.sky50,
               fg: AppColors.sky700,
@@ -84,8 +184,12 @@ class _TopupScreenState extends State<TopupScreen> {
               padding: const EdgeInsets.symmetric(vertical: 48),
               child: Column(
                 children: [
-                  const IconBox(LucideIcons.circleCheck,
-                      size: 48, iconSize: 24, radius: 14),
+                  const IconBox(
+                    LucideIcons.circleCheck,
+                    size: 48,
+                    iconSize: 24,
+                    radius: 14,
+                  ),
                   const SizedBox(height: 12),
                   Text('Tidak ada top-up di sini', style: T.bodyBold),
                   Text('Semua permintaan sudah ditangani.', style: T.s),
@@ -143,7 +247,6 @@ class _PendingCard extends StatelessWidget {
           const Sep(),
           const _KV('Rekening tujuan', 'BCA 123 456 7890 · RongsokKu'),
           _KV('Pengirim', t.pengirim),
-          const _KV('Saldo sebelum', 'Rp 148.500'),
           const SizedBox(height: 6),
           // Bukti transfer
           Container(
@@ -156,14 +259,21 @@ class _PendingCard extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(LucideIcons.receipt,
-                    size: 28, color: AppColors.slate400),
+                const Icon(
+                  LucideIcons.receipt,
+                  size: 28,
+                  color: AppColors.slate400,
+                ),
                 const SizedBox(height: 6),
-                Text('bukti-transfer.jpg · 412 KB',
-                    style: T.s.copyWith(color: AppColors.slate600)),
+                Text(
+                  t.bukti.isEmpty ? 'Bukti transfer belum diunggah' : t.bukti,
+                  style: T.s.copyWith(color: AppColors.slate600),
+                ),
                 const SizedBox(height: 2),
-                Text('Ketuk untuk memperbesar',
-                    style: T.xs.copyWith(color: AppColors.merk700)),
+                Text(
+                  'Ketuk untuk memperbesar',
+                  style: T.xs.copyWith(color: AppColors.merk700),
+                ),
               ],
             ),
           ),
@@ -172,7 +282,10 @@ class _PendingCard extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlineButton(
-                    label: 'Tolak', color: AppColors.rose600, onTap: onTolak),
+                  label: 'Tolak',
+                  color: AppColors.rose600,
+                  onTap: onTolak,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -200,10 +313,12 @@ class _HistoryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconBox(ok ? LucideIcons.wallet : LucideIcons.x,
-                  size: 36,
-                  bg: ok ? AppColors.merk50 : AppColors.rose50,
-                  fg: ok ? AppColors.merk700 : AppColors.rose600),
+              IconBox(
+                ok ? LucideIcons.wallet : LucideIcons.x,
+                size: 36,
+                bg: ok ? AppColors.merk50 : AppColors.rose50,
+                fg: ok ? AppColors.merk700 : AppColors.rose600,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -217,14 +332,19 @@ class _HistoryCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(t.nominal,
-                      style: T.bodyBold.copyWith(
-                          color: ok ? AppColors.merk600 : AppColors.slate400,
-                          decoration:
-                              ok ? null : TextDecoration.lineThrough)),
-                  Text(ok ? 'Disetujui' : 'Ditolak',
-                      style: T.xs.copyWith(
-                          color: ok ? AppColors.merk700 : AppColors.rose600)),
+                  Text(
+                    t.nominal,
+                    style: T.bodyBold.copyWith(
+                      color: ok ? AppColors.merk600 : AppColors.slate400,
+                      decoration: ok ? null : TextDecoration.lineThrough,
+                    ),
+                  ),
+                  Text(
+                    ok ? 'Disetujui' : 'Ditolak',
+                    style: T.xs.copyWith(
+                      color: ok ? AppColors.merk700 : AppColors.rose600,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -257,7 +377,9 @@ class _KV extends StatelessWidget {
         children: [
           Text(k, style: T.s),
           const SizedBox(width: 12),
-          Expanded(child: Text(v, textAlign: TextAlign.right, style: T.label)),
+          Expanded(
+            child: Text(v, textAlign: TextAlign.right, style: T.label),
+          ),
         ],
       ),
     );

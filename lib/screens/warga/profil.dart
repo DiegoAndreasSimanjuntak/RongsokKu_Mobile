@@ -3,6 +3,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/address_model.dart';
+import '../../models/user_model.dart';
+import '../../services/database_service.dart';
 import 'shell.dart';
 
 // CRUD Anggota 1 — Entitas kunci: WARGA
@@ -20,9 +23,11 @@ class ProfilData {
 
 /// Data satu alamat penjemputan (hanya untuk tampilan).
 class AlamatData {
+  int? id;
   String label, detail, kelurahan, kecamatan, patokan;
   bool utama;
   AlamatData({
+    this.id,
     required this.label,
     required this.detail,
     required this.kelurahan,
@@ -31,12 +36,14 @@ class AlamatData {
     this.utama = false,
   });
   AlamatData copy() => AlamatData(
-      label: label,
-      detail: detail,
-      kelurahan: kelurahan,
-      kecamatan: kecamatan,
-      patokan: patokan,
-      utama: utama);
+    id: id,
+    label: label,
+    detail: detail,
+    kelurahan: kelurahan,
+    kecamatan: kecamatan,
+    patokan: patokan,
+    utama: utama,
+  );
 }
 
 /// Penanda hasil form "hapus".
@@ -52,22 +59,66 @@ class ProfilScreen extends StatefulWidget {
 }
 
 class _ProfilScreenState extends State<ProfilScreen> {
-  final _profil =
-      ProfilData('Siti Aminah', '0812-3456-7890', 'siti@warga.test');
-  final _alamat = [
-    AlamatData(
-        label: 'Rumah',
-        detail: 'Jl. Tuparev No. 21, RT 03/RW 05',
-        kelurahan: 'Adiarsa Timur',
-        kecamatan: 'Karawang Barat',
-        patokan: 'Dekat Masjid Al-Ikhlas',
-        utama: true),
-    AlamatData(
-        label: 'Warung',
-        detail: 'Jl. Kertabumi No. 5',
-        kelurahan: 'Karawang Kulon',
-        kecamatan: 'Karawang Barat'),
-  ];
+  late ProfilData _profil;
+  final _alamat = <AlamatData>[];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = DatabaseService.instance.currentUser;
+    _profil = ProfilData(
+      user?.name ?? '',
+      user?.phone ?? '',
+      user?.email ?? '',
+    );
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    final user = DatabaseService.instance.currentUser;
+    if (user?.id == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final result = await DatabaseService.instance.getAddresses(
+        filters: {'user_id': '${user!.id}'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _alamat
+          ..clear()
+          ..addAll(result.map(_fromAddress));
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat alamat: $error');
+    }
+  }
+
+  AlamatData _fromAddress(AddressModel address) => AlamatData(
+    id: address.id,
+    label: address.label,
+    detail: address.detail,
+    kelurahan: address.kelurahan,
+    kecamatan: address.kecamatan,
+    patokan: address.patokan,
+    utama: address.isPrimary,
+  );
+
+  AddressModel _toAddress(AlamatData address, int userId) => AddressModel(
+    id: address.id,
+    userId: userId,
+    label: address.label,
+    detail: address.detail,
+    kelurahan: address.kelurahan,
+    kecamatan: address.kecamatan,
+    patokan: address.patokan,
+    isPrimary: address.utama,
+  );
 
   String get _inisial => _profil.nama
       .trim()
@@ -78,51 +129,84 @@ class _ProfilScreenState extends State<ProfilScreen> {
       .join();
 
   Future<void> _editProfil() async {
-    final r = await Navigator.pushNamed(context, R.wProfilEdit,
-        arguments: _profil.copy());
-    if (r is ProfilData) {
-      setState(() {
-        _profil
-          ..nama = r.nama
-          ..wa = r.wa
-          ..email = r.email;
-      });
-      if (mounted) toast(context, 'Profil berhasil diperbarui');
+    final r = await Navigator.pushNamed(
+      context,
+      R.wProfilEdit,
+      arguments: _profil.copy(),
+    );
+    final user = DatabaseService.instance.currentUser;
+    if (r is ProfilData && user?.id != null) {
+      try {
+        final saved = await DatabaseService.instance.updateUser(
+          user!.id!,
+          UserModel(
+            id: user.id,
+            name: r.nama,
+            email: r.email,
+            phone: r.wa,
+            role: user.role,
+            status: user.status,
+          ),
+        );
+        if (!mounted) return;
+        DatabaseService.instance.currentUser = saved;
+        setState(() {
+          _profil
+            ..nama = saved.name
+            ..wa = saved.phone
+            ..email = saved.email;
+        });
+        toast(context, 'Profil berhasil diperbarui');
+      } catch (error) {
+        if (mounted) toast(context, 'Gagal memperbarui profil: $error');
+      }
     }
   }
 
   Future<void> _tambahAlamat() async {
     final r = await Navigator.pushNamed(context, R.wAlamat);
-    if (r is AlamatData) {
-      setState(() {
-        if (r.utama || _alamat.isEmpty) {
-          for (final a in _alamat) {
-            a.utama = false;
-          }
-          r.utama = true;
-        }
-        _alamat.add(r);
-      });
-      if (mounted) toast(context, 'Alamat "${r.label}" ditambahkan');
+    if (!mounted) return;
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (r is AlamatData && userId != null) {
+      try {
+        final saved = await DatabaseService.instance.createAddress(
+          _toAddress(r, userId),
+        );
+        if (!mounted) return;
+        setState(() => _alamat.add(_fromAddress(saved)));
+        toast(context, 'Alamat "${saved.label}" ditambahkan');
+      } catch (error) {
+        if (mounted) toast(context, 'Gagal menambahkan alamat: $error');
+      }
     }
   }
 
   Future<void> _editAlamat(int i) async {
-    final r = await Navigator.pushNamed(context, R.wAlamat,
-        arguments: _alamat[i].copy());
+    final r = await Navigator.pushNamed(
+      context,
+      R.wAlamat,
+      arguments: _alamat[i].copy(),
+    );
+    if (!mounted) return;
     if (r == hapusResult) {
       _hapus(i, tanya: false);
     } else if (r is AlamatData) {
-      setState(() {
-        if (r.utama) {
-          for (final a in _alamat) {
-            a.utama = false;
-          }
-        }
-        _alamat[i] = r;
-        if (!_alamat.any((a) => a.utama)) _alamat.first.utama = true;
-      });
-      if (mounted) toast(context, 'Alamat "${r.label}" diperbarui');
+      final userId = DatabaseService.instance.currentUser?.id;
+      if (r.id == null || userId == null) {
+        toast(context, 'Data alamat tidak memiliki ID yang valid');
+        return;
+      }
+      try {
+        final saved = await DatabaseService.instance.updateAddress(
+          r.id!,
+          _toAddress(r, userId),
+        );
+        if (!mounted) return;
+        setState(() => _alamat[i] = _fromAddress(saved));
+        toast(context, 'Alamat "${saved.label}" diperbarui');
+      } catch (error) {
+        if (mounted) toast(context, 'Gagal memperbarui alamat: $error');
+      }
     }
   }
 
@@ -133,33 +217,67 @@ class _ProfilScreenState extends State<ProfilScreen> {
       return;
     }
     if (tanya) {
-      final ok = await confirmDialog(context,
-          title: 'Hapus alamat "${a.label}"?',
-          message: '${a.detail}, ${a.kelurahan}\n'
-              'Alamat ini tidak bisa dipilih lagi saat mengajukan penjemputan.');
-      if (!ok) return;
+      final ok = await confirmDialog(
+        context,
+        title: 'Hapus alamat "${a.label}"?',
+        message:
+            '${a.detail}, ${a.kelurahan}\n'
+            'Alamat ini tidak bisa dipilih lagi saat mengajukan penjemputan.',
+      );
+      if (!ok || !mounted) return;
     }
-    setState(() => _alamat.removeAt(i));
-    if (mounted) toast(context, 'Alamat "${a.label}" dihapus');
+    if (a.id == null) {
+      toast(context, 'ID alamat tidak tersedia; data tidak dapat dihapus');
+      return;
+    }
+    try {
+      await DatabaseService.instance.deleteAddress(a.id!);
+      if (!mounted) return;
+      setState(() => _alamat.removeAt(i));
+      toast(context, 'Alamat "${a.label}" dihapus');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menghapus alamat: $error');
+    }
   }
 
-  void _jadikanUtama(int i) {
-    setState(() {
-      for (final a in _alamat) {
-        a.utama = false;
+  Future<void> _jadikanUtama(int i) async {
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (userId == null || _alamat[i].id == null) {
+      toast(context, 'Data alamat tidak memiliki ID yang valid');
+      return;
+    }
+    try {
+      for (var index = 0; index < _alamat.length; index++) {
+        final address = _alamat[index];
+        if (address.id == null) continue;
+        final updated = address.copy()..utama = index == i;
+        await DatabaseService.instance.updateAddress(
+          address.id!,
+          _toAddress(updated, userId),
+        );
       }
-      _alamat[i].utama = true;
-    });
-    toast(context, '"${_alamat[i].label}" jadi alamat utama');
+      if (!mounted) return;
+      setState(() {
+        for (var index = 0; index < _alamat.length; index++) {
+          _alamat[index].utama = index == i;
+        }
+      });
+      toast(context, '"${_alamat[i].label}" jadi alamat utama');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengubah alamat utama: $error');
+    }
   }
 
   Future<void> _nonaktifkan() async {
-    final ok = await confirmDialog(context,
-        title: 'Nonaktifkan akun?',
-        message: 'Akunmu tidak bisa dipakai untuk mengajukan penjemputan. '
-            'Riwayat transaksi tetap tersimpan.',
-        confirm: 'Nonaktifkan',
-        icon: LucideIcons.userX);
+    final ok = await confirmDialog(
+      context,
+      title: 'Nonaktifkan akun?',
+      message:
+          'Akunmu tidak bisa dipakai untuk mengajukan penjemputan. '
+          'Riwayat transaksi tetap tersimpan.',
+      confirm: 'Nonaktifkan',
+      icon: LucideIcons.userX,
+    );
     if (!ok || !mounted) return;
     toast(context, 'Akun dinonaktifkan');
     Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
@@ -173,15 +291,22 @@ class _ProfilScreenState extends State<ProfilScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
           // Kartu profil
           AppCard(
             child: Row(
               children: [
-                InitialAvatar(_inisial,
-                    size: 52,
-                    circle: true,
-                    bg: AppColors.nilai100,
-                    fg: AppColors.nilai700),
+                InitialAvatar(
+                  _inisial,
+                  size: 52,
+                  circle: true,
+                  bg: AppColors.nilai100,
+                  fg: AppColors.nilai700,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -199,15 +324,20 @@ class _ProfilScreenState extends State<ProfilScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          SectionHeader('Alamat Penjemputan',
-              action: '+ Tambah', onAction: _tambahAlamat),
+          SectionHeader(
+            'Alamat Penjemputan',
+            action: '+ Tambah',
+            onAction: _tambahAlamat,
+          ),
           const SizedBox(height: 12),
           if (_alamat.isEmpty)
             const EmptyState(
-                icon: LucideIcons.mapPin,
-                title: 'Belum ada alamat',
-                subtitle: 'Tambahkan alamat agar pengepul tahu\n'
-                    'ke mana harus menjemput.'),
+              icon: LucideIcons.mapPin,
+              title: 'Belum ada alamat',
+              subtitle:
+                  'Tambahkan alamat agar pengepul tahu\n'
+                  'ke mana harus menjemput.',
+            ),
           for (int i = 0; i < _alamat.length; i++) ...[
             _AlamatCard(
               data: _alamat[i],
@@ -257,7 +387,10 @@ class _ProfilScreenState extends State<ProfilScreen> {
                   title: 'Keluar',
                   danger: true,
                   onTap: () => Navigator.pushNamedAndRemoveUntil(
-                      context, R.beranda, (r) => false),
+                    context,
+                    R.beranda,
+                    (r) => false,
+                  ),
                 ),
                 const Sep(),
                 MenuTile(
@@ -298,14 +431,15 @@ class _AlamatCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           IconBox(
-              data.label == 'Rumah'
-                  ? LucideIcons.house
-                  : data.label == 'Kantor'
-                      ? LucideIcons.building2
-                      : data.label == 'Warung'
-                          ? LucideIcons.store
-                          : LucideIcons.mapPin,
-              size: 36),
+            data.label == 'Rumah'
+                ? LucideIcons.house
+                : data.label == 'Kantor'
+                ? LucideIcons.building2
+                : data.label == 'Warung'
+                ? LucideIcons.store
+                : LucideIcons.mapPin,
+            size: 36,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -316,26 +450,34 @@ class _AlamatCard extends StatelessWidget {
                     Text(data.label, style: T.bodyBold),
                     if (data.utama) ...[
                       const SizedBox(width: 6),
-                      const Pill('Utama',
-                          bg: AppColors.merk50,
-                          fg: AppColors.merk700,
-                          fontSize: 10,
-                          padding:
-                              EdgeInsets.symmetric(horizontal: 8, vertical: 2)),
+                      const Pill(
+                        'Utama',
+                        bg: AppColors.merk50,
+                        fg: AppColors.merk700,
+                        fontSize: 10,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                      ),
                     ],
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text('${data.detail}, ${data.kelurahan}, ${data.kecamatan}',
-                    style: T.s.copyWith(color: AppColors.slate600)),
+                Text(
+                  '${data.detail}, ${data.kelurahan}, ${data.kecamatan}',
+                  style: T.s.copyWith(color: AppColors.slate600),
+                ),
                 if (data.patokan.isNotEmpty)
                   Text('Patokan: ${data.patokan}', style: T.s),
                 if (!data.utama) ...[
                   const SizedBox(height: 6),
                   GestureDetector(
                     onTap: onUtama,
-                    child: Text('Jadikan utama',
-                        style: T.label.copyWith(color: AppColors.merk700)),
+                    child: Text(
+                      'Jadikan utama',
+                      style: T.label.copyWith(color: AppColors.merk700),
+                    ),
                   ),
                 ],
               ],
@@ -375,8 +517,10 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_init) return;
-    _awal = (ModalRoute.of(context)?.settings.arguments as ProfilData?) ??
-        ProfilData('Siti Aminah', '0812-3456-7890', 'siti@warga.test');
+    final user = DatabaseService.instance.currentUser;
+    _awal =
+        (ModalRoute.of(context)?.settings.arguments as ProfilData?) ??
+        ProfilData(user?.name ?? '', user?.phone ?? '', user?.email ?? '');
     _init = true;
   }
 
@@ -394,7 +538,9 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
       return;
     }
     Navigator.pop(
-        context, ProfilData(_nama.text.trim(), _wa.text.trim(), _email.text.trim()));
+      context,
+      ProfilData(_nama.text.trim(), _wa.text.trim(), _email.text.trim()),
+    );
   }
 
   @override
@@ -407,11 +553,13 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
           Center(
             child: Stack(
               children: [
-                const InitialAvatar('SA',
-                    size: 76,
-                    circle: true,
-                    bg: AppColors.nilai100,
-                    fg: AppColors.nilai700),
+                const InitialAvatar(
+                  'SA',
+                  size: 76,
+                  circle: true,
+                  bg: AppColors.nilai100,
+                  fg: AppColors.nilai700,
+                ),
                 Positioned(
                   right: 0,
                   bottom: 0,
@@ -423,8 +571,11 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.putih, width: 2),
                     ),
-                    child: const Icon(LucideIcons.camera,
-                        size: 14, color: AppColors.putih),
+                    child: const Icon(
+                      LucideIcons.camera,
+                      size: 14,
+                      color: AppColors.putih,
+                    ),
                   ),
                 ),
               ],
@@ -432,36 +583,48 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
           ),
           const SizedBox(height: 6),
           Center(
-            child: Text('Ubah foto',
-                style: T.label.copyWith(color: AppColors.merk700)),
+            child: Text(
+              'Ubah foto',
+              style: T.label.copyWith(color: AppColors.merk700),
+            ),
           ),
           const SizedBox(height: 20),
-          LabeledField('Nama Lengkap',
-              AppTextField(hint: 'Nama sesuai KTP', controller: _nama)),
+          LabeledField(
+            'Nama Lengkap',
+            AppTextField(hint: 'Nama sesuai KTP', controller: _nama),
+          ),
           const SizedBox(height: 16),
           LabeledField(
-              'Nomor WhatsApp',
-              AppTextField(
-                  hint: '08xxxxxxxxxx',
-                  controller: _wa,
-                  keyboardType: TextInputType.phone)),
+            'Nomor WhatsApp',
+            AppTextField(
+              hint: '08xxxxxxxxxx',
+              controller: _wa,
+              keyboardType: TextInputType.phone,
+            ),
+          ),
           const SizedBox(height: 16),
           LabeledField(
-              'Alamat Email',
-              AppTextField(
-                  hint: 'nama@email.com',
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress)),
+            'Alamat Email',
+            AppTextField(
+              hint: 'nama@email.com',
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+            ),
+          ),
           const SizedBox(height: 20),
           Text('Ubah Kata Sandi', style: T.m),
           const SizedBox(height: 4),
           Text('Kosongkan jika tidak ingin mengganti.', style: T.s),
           const SizedBox(height: 12),
-          const LabeledField('Kata sandi lama',
-              AppTextField(hint: '••••••••', obscure: true)),
+          const LabeledField(
+            'Kata sandi lama',
+            AppTextField(hint: '••••••••', obscure: true),
+          ),
           const SizedBox(height: 16),
-          const LabeledField('Kata sandi baru',
-              AppTextField(hint: 'Minimal 8 karakter', obscure: true)),
+          const LabeledField(
+            'Kata sandi baru',
+            AppTextField(hint: 'Minimal 8 karakter', obscure: true),
+          ),
         ],
       ),
       bottomNavigationBar: BottomActions(
@@ -541,9 +704,11 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
   }
 
   Future<void> _hapus() async {
-    final ok = await confirmDialog(context,
-        title: 'Hapus alamat ini?',
-        message: 'Alamat "${_labels[_label]}" akan dihapus dari akunmu.');
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus alamat ini?',
+      message: 'Alamat "${_labels[_label]}" akan dihapus dari akunmu.',
+    );
     if (ok && mounted) Navigator.pop(context, hapusResult);
   }
 
@@ -551,8 +716,10 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
   Widget build(BuildContext context) {
     final edit = _edit != null;
     return Scaffold(
-      appBar: subBar(edit ? 'Edit Alamat' : 'Tambah Alamat',
-          edit ? _edit!.label : 'Alamat penjemputan baru'),
+      appBar: subBar(
+        edit ? 'Edit Alamat' : 'Tambah Alamat',
+        edit ? _edit!.label : 'Alamat penjemputan baru',
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -567,14 +734,19 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                const Icon(LucideIcons.mapPin,
-                    size: 32, color: AppColors.merk600),
+                const Icon(
+                  LucideIcons.mapPin,
+                  size: 32,
+                  color: AppColors.merk600,
+                ),
                 Positioned(
                   right: 10,
                   bottom: 10,
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.putih,
                       borderRadius: BorderRadius.circular(999),
@@ -583,11 +755,16 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(LucideIcons.locateFixed,
-                            size: 14, color: AppColors.merk700),
+                        const Icon(
+                          LucideIcons.locateFixed,
+                          size: 14,
+                          color: AppColors.merk700,
+                        ),
                         const SizedBox(width: 4),
-                        Text('Pakai lokasi saat ini',
-                            style: T.xs.copyWith(color: AppColors.merk700)),
+                        Text(
+                          'Pakai lokasi saat ini',
+                          style: T.xs.copyWith(color: AppColors.merk700),
+                        ),
                       ],
                     ),
                   ),
@@ -605,31 +782,39 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
           ),
           const SizedBox(height: 16),
           LabeledField(
-              'Alamat lengkap',
-              AppTextField(
-                  hint: 'Nama jalan, nomor rumah, RT/RW',
-                  controller: _detail,
-                  maxLines: 3)),
+            'Alamat lengkap',
+            AppTextField(
+              hint: 'Nama jalan, nomor rumah, RT/RW',
+              controller: _detail,
+              maxLines: 3,
+            ),
+          ),
           const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
-                child: LabeledField('Kelurahan',
-                    AppTextField(hint: 'Kelurahan', controller: _kel)),
+                child: LabeledField(
+                  'Kelurahan',
+                  AppTextField(hint: 'Kelurahan', controller: _kel),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: LabeledField('Kecamatan',
-                    AppTextField(hint: 'Kecamatan', controller: _kec)),
+                child: LabeledField(
+                  'Kecamatan',
+                  AppTextField(hint: 'Kecamatan', controller: _kec),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           LabeledField(
-              'Patokan (opsional)',
-              AppTextField(
-                  hint: 'Contoh: pagar hijau, dekat masjid',
-                  controller: _patokan)),
+            'Patokan (opsional)',
+            AppTextField(
+              hint: 'Contoh: pagar hijau, dekat masjid',
+              controller: _patokan,
+            ),
+          ),
           const SizedBox(height: 16),
           AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -648,15 +833,19 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
             if (edit) ...[
               Expanded(
                 child: OutlineButton(
-                    label: 'Hapus', color: AppColors.rose600, onTap: _hapus),
+                  label: 'Hapus',
+                  color: AppColors.rose600,
+                  onTap: _hapus,
+                ),
               ),
               const SizedBox(width: 10),
             ],
             Expanded(
               flex: 2,
               child: PrimaryButton(
-                  label: edit ? 'Simpan Perubahan' : 'Simpan Alamat',
-                  onTap: _simpan),
+                label: edit ? 'Simpan Perubahan' : 'Simpan Alamat',
+                onTap: _simpan,
+              ),
             ),
           ],
         ),

@@ -1,118 +1,131 @@
 # RongsokKu Mobile
 
-Aplikasi mobile berbasis Flutter untuk memudahkan penjemputan barang rongsok (barang bekas) dengan menghubungkan warga, pengepul, dan admin dalam satu platform.
+Aplikasi Flutter untuk menghubungkan warga, pengepul, dan admin dalam proses
+penjualan serta penjemputan barang rongsok. Aplikasi menggunakan PHP REST API
+sebagai perantara ke MySQL; Flutter tidak mengakses MySQL secara langsung.
 
-## Cara Menjalankan
+## Prasyarat
 
-### Kebutuhan
+- Flutter SDK 3.32 atau lebih baru (Dart 3.8+).
+- Git.
+- Laragon dengan Apache, MySQL, PHP 8.1+, dan ekstensi `pdo_mysql`.
+- Android Studio dengan Android SDK dan Android Emulator, atau perangkat Android
+  dengan USB debugging aktif.
+- VS Code dan ekstensi Flutter/Dart (opsional).
 
-- Flutter SDK 3.32 atau lebih baru (Dart 3.8+). Cek dengan `flutter --version`.
-- Android Studio (untuk Android SDK dan emulator), atau HP Android dengan USB debugging aktif.
-- VS Code dengan ekstensi **Flutter** (ekstensi **Dart** ikut terpasang otomatis).
+## Setup backend dan database lokal
 
-> **Penting:** simpan proyek di folder **tanpa spasi**, misalnya `D:\Project\RongsokKu_Mobile`,
-> bukan `D:\test mobile\...`. Di Windows, path berspasi membuat build gagal dengan pesan
-> `'D:\...' is not recognized as an internal or external command`.
+1. Clone repository, lalu masuk ke folder proyek:
 
-### 1. Ambil proyek
+   ```powershell
+   git clone https://github.com/DiegoAndreasSimanjuntak/RongsokKu_Mobile.git
+   cd RongsokKu_Mobile
+   ```
 
-```bash
-git clone https://github.com/andhikaswitch/RongsokKu_Mobile.git
-cd RongsokKu_Mobile
+2. Salin folder `backend` proyek ke Laragon, sehingga file API berada di:
+   `C:\laragon\www\rongsokku_api\api.php`.
+3. Buka Laragon dan klik **Start All**.
+4. Buka `http://localhost/phpmyadmin`, pilih **Import**, lalu impor
+   `backend/schema.sql`. Skrip membuat database `rongsokku_mobile`, tabel, data
+   harga barang, dan data demo. Mengimpor ulang aman dan tidak menggandakan seed.
+5. Periksa `backend/config.php`. Default-nya memakai MySQL lokal dengan akun
+   `root` dan password kosong. Sesuaikan pengaturan bila kredensial Laragon Anda
+   berbeda; `pdo_mysql` harus aktif.
+6. Tes API dengan membuka:
+
+   ```text
+   http://localhost/rongsokku_api/api.php?resource=materials
+   ```
+
+   Respons sukses berisi `{"success":true,"data":[...]}`.
+
+Detail API dan catatan konfigurasi ada di [backend/README.md](backend/README.md).
+
+## Install dan jalankan aplikasi
+
+Di terminal pada folder proyek:
+
+```powershell
 flutter pub get
+flutter emulators
+flutter emulators --launch <EMULATOR_ID>
+flutter devices
 ```
 
-Kalau mengunduh lewat **Code → Download ZIP**, ekstrak dulu ke folder tanpa spasi, lalu jalankan
-`flutter pub get` di folder hasil ekstrak.
+Ganti `<EMULATOR_ID>` dengan ID dari `flutter emulators`. Jika belum punya AVD,
+buat Android Virtual Device di Android Studio → **Device Manager**.
+Tunggu sampai emulator selesai boot dan muncul di `flutter devices` sebagai
+perangkat online (bukan `offline`). Gunakan ID yang tampil pada daftar tersebut:
 
-Error merah di editor sebelum `flutter pub get` itu normal. Folder dependency (`.dart_tool/`)
-memang tidak disimpan di Git, jadi harus diunduh di tiap komputer.
+```powershell
+flutter run -d <DEVICE_ID>
+```
 
-### 2. Menjalankan di VS Code (terminal)
+Ganti `<DEVICE_ID>` dengan ID dari `flutter devices`, misalnya `emulator-5554`.
+Android Emulator di komputer yang sama memakai alamat API default `10.0.2.2`,
+yang meneruskan koneksi ke Laragon di Windows. Pastikan Apache dan MySQL tetap
+berjalan.
 
-Cara paling cepat kalau emulator Android sudah terpasang di Android Studio:
+Jika emulator mengalami masalah grafis, coba:
 
-1. Buka folder proyek di VS Code: **File → Open Folder** → pilih `RongsokKu_Mobile`.
-2. Buka terminal VS Code: **Terminal → New Terminal** (atau ``Ctrl+` ``).
-3. Nyalakan emulator, lalu tunggu sampai layar Android-nya muncul:
+```powershell
+flutter run -d <DEVICE_ID> --no-enable-impeller
+```
 
-   ```bash
-   flutter emulators                          # lihat nama emulator yang tersedia
-   flutter emulators --launch <nama_emulator> --cold
-   ```
+Untuk perangkat Android fisik, gunakan alamat IP LAN komputer dan pastikan
+ponsel serta komputer berada pada jaringan yang sama:
 
-4. Jalankan aplikasi langsung ke emulator:
+```powershell
+flutter run --dart-define=API_BASE_URL=http://192.168.1.20/rongsokku_api/api.php
+```
 
-   ```bash
-   flutter run -d emulator --no-enable-impeller
-   ```
+Ganti `192.168.1.20` dengan IP komputer Anda dan izinkan koneksi Apache pada
+Windows Firewall. Jangan gunakan `localhost` dari ponsel karena itu menunjuk ke
+ponsel sendiri.
 
-Kalau emulator sudah menyala dari awal, cukup jalankan perintah di langkah 4.
+## Akun demo
 
-- `-d emulator` memaksa aplikasi berjalan di emulator Android. Tanpa opsi ini, Flutter bisa
-  memilih **Windows (desktop)**, yang butuh Visual Studio dan bukan target aplikasi ini.
-- `--no-enable-impeller` memakai renderer lama yang lebih stabil di emulator. Tanpa opsi ini,
-  layar emulator kadang rusak, berkedip, atau hitam.
+Impor `backend/schema.sql` terlebih dahulu. Pada layar **Masuk**, ketuk akun demo
+untuk mengisi kredensial dan masuk:
 
-Saat aplikasi berjalan, tekan `r` di terminal untuk *hot reload*, `R` untuk *hot restart*,
-dan `q` untuk berhenti.
+| Peran | Email | Kata sandi |
+| --- | --- | --- |
+| Warga | `demo.warga@rongsokku.test` | `Demo12345!` |
+| Pengepul | `demo.pengepul@rongsokku.test` | `Demo12345!` |
+| Admin | `demo.admin@rongsokku.test` | `Demo12345!` |
 
-### 3. Menjalankan dengan tombol Run (F5)
+Seed juga menyediakan alamat, permintaan, transaksi, top-up, sengketa, dan satu
+pendaftaran pengepul untuk antrean verifikasi admin. Data saldo dan transaksi
+terikat pada akun demo pengepul. Pengepul yang baru didaftarkan memiliki data
+sendiri dan saldo awal nol.
 
-1. Klik nama perangkat di **status bar kanan bawah** VS Code, lalu pilih emulator Android
-   (bukan **Windows (windows-x64)**).
-2. Buka `lib/main.dart`, lalu tekan **F5** (atau **Run → Start Debugging**).
-3. Simpan file (`Ctrl+S`) untuk *hot reload*.
+Akun ini untuk pengembangan lokal/kuliah. Jangan gunakan kredensial demo untuk
+deployment publik.
 
-### 4. Menjalankan di FlutLab
+## Hot reload dan validasi
 
-1. Di [flutlab.io](https://flutlab.io), pilih **Upload as a ZIP file** (ZIP dari GitHub) atau **Import from VCS** (URL repo).
-2. FlutLab menjalankan `pub get` otomatis.
-3. Klik **Build** lalu jalankan di emulator web FlutLab.
+Saat `flutter run` masih berjalan, tekan `r` di terminal untuk hot reload, `R`
+untuk hot restart, dan `q` untuk menghentikan sesi. Pemeriksaan statis:
 
-### Akun demo
+```powershell
+flutter analyze
+```
 
-Di layar **Masuk**, ketuk salah satu akun demo untuk langsung masuk sesuai peran:
-
-| Peran    | Email                  |
-|----------|------------------------|
-| Warga    | siti@warga.test        |
-| Pengepul | hijau@pengepul.test    |
-| Admin    | admin@rongsokku.test   |
-
-Aplikasi ini masih berupa prototipe UI/UX, jadi semua data hanya contoh dan tidak tersimpan ke database.
-
-### Masalah umum
+## Masalah umum
 
 | Masalah | Solusi |
-|---------|--------|
-| Ribuan error merah setelah clone/ekstrak | Jalankan `flutter pub get` |
-| `'D:\...' is not recognized as an internal or external command` | Pindahkan proyek ke folder tanpa spasi |
-| `No supported devices found with name or id matching 'emulator'` | Emulator belum selesai menyala; tunggu layar Android muncul, lalu ulangi `flutter run` |
-| Aplikasi malah terbuka di Windows atau minta Visual Studio | Tambahkan `-d emulator` pada `flutter run` |
-| Font aplikasi berbeda dari desain | Font Plus Jakarta Sans diunduh saat aplikasi pertama dibuka, jadi emulator/HP perlu internet |
-| Build gagal setelah ganti versi Flutter | `flutter clean` lalu `flutter pub get` |
+| --- | --- |
+| API mengembalikan kesalahan database | Pastikan Apache/MySQL aktif, `pdo_mysql` terpasang, `schema.sql` sudah diimpor ke `rongsokku_mobile`, dan `config.php` memakai database/kredensial yang benar. |
+| API bisa dibuka di browser komputer, tetapi gagal dari emulator | Untuk Android Emulator gunakan URL `10.0.2.2`; pastikan Apache aktif dan izin internet ada. |
+| `emulator-5554` offline | Tunggu emulator selesai boot, lalu cek `flutter devices` sebelum menjalankan `flutter run`. |
+| Aplikasi terbuka di Windows, bukan emulator | Jalankan dengan `-d <ID-DEVICE>` dari hasil `flutter devices`. |
+| Dependency atau error merah setelah clone | Jalankan `flutter pub get`. |
+| Gradle gagal mengunduh dependency | Periksa koneksi internet, proxy, dan DNS, lalu ulangi build. |
 
-## Deskripsi
+## Teknologi dan fitur
 
-RongsokKu membantu warga menjual barang rongsok tanpa harus mencari pengepul sendiri. Warga cukup mengajukan permintaan penjemputan lewat aplikasi, lalu pengepul terdekat dapat memproses dan menjemput barangnya. Admin mengelola data pengguna dan memantau seluruh aktivitas di aplikasi.
-
-## Peran Pengguna
-
-- **Warga**: mengajukan dan memantau permintaan penjemputan rongsok.
-- **Pengepul**: menerima dan memproses permintaan penjemputan dari warga.
-- **Admin**: mengelola pengguna dan memantau aktivitas aplikasi.
-
-## Fitur Utama
-
-- Landing page, login, dan registrasi
-- Dashboard warga
-- Ajukan penjemputan rongsok (3 langkah)
-- Daftar permintaan saya, detail, dan edit permintaan
-- Cari pengepul
-- Profil dan edit profil
-
-## Teknologi
-
-- Flutter
-- Dart
+- Flutter dan Dart.
+- PHP REST API dengan PDO.
+- MySQL/MariaDB untuk akun, barang, alamat, lapak, permintaan, transaksi,
+  top-up, dan sengketa.
+- Alur warga, pengepul, dan admin termasuk CRUD serta akun demo.

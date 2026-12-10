@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../routes.dart';
+import '../../models/barang_model.dart';
+import '../../models/transaksi_model.dart';
+import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import 'shell.dart';
@@ -14,6 +16,102 @@ class TerbukaScreen extends StatefulWidget {
 
 class _TerbukaScreenState extends State<TerbukaScreen> {
   int _filter = 0;
+  final List<TransaksiModel> _requests = [];
+  final Map<int, String> _categories = {};
+  bool _loading = true;
+  final Set<int> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    try {
+      final userId = DatabaseService.instance.currentUser?.id;
+      if (userId == null) {
+        throw const DatabaseException('Silakan masuk sebagai pengepul.');
+      }
+      final collectors = await DatabaseService.instance.getPengepul(
+        filters: {'user_id': '$userId'},
+      );
+      if (collectors.isEmpty || collectors.first.id == null) {
+        throw const DatabaseException('Profil pengepul belum tersedia.');
+      }
+      final collectorId = collectors.first.id!;
+      final data = await Future.wait([
+        DatabaseService.instance.getTransaksi(
+          filters: {'collector_id': '$collectorId'},
+        ),
+        DatabaseService.instance.getBarang(),
+      ]);
+      final requests = data[0] as List<TransaksiModel>;
+      final materials = data[1] as List<BarangModel>;
+      if (!mounted) return;
+      setState(() {
+        _requests
+          ..clear()
+          ..addAll(requests.where((request) => request.status == 'menunggu'));
+        _categories
+          ..clear()
+          ..addEntries(
+            materials.map((item) => MapEntry(item.id!, item.category)),
+          );
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat permintaan terbuka: $error');
+    }
+  }
+
+  List<TransaksiModel> get _shown => _requests.where((request) {
+    if (_filter == 0) return true;
+    final category = const [
+      'Kertas',
+      'Plastik',
+      'Logam',
+      'Elektronik',
+    ][_filter - 1];
+    return request.items.any((item) {
+      final id = int.tryParse(item['material_id']?.toString() ?? '');
+      return _categories[id] == category;
+    });
+  }).toList();
+
+  Future<void> _ambil(TransaksiModel request) async {
+    if (request.id == null || _busy.contains(request.id)) return;
+    setState(() => _busy.add(request.id!));
+    try {
+      final updated = TransaksiModel(
+        id: request.id,
+        code: request.code,
+        userId: request.userId,
+        collectorId: request.collectorId,
+        collectorName: request.collectorName,
+        userName: request.userName,
+        status: 'dijadwalkan',
+        pickupDate: request.pickupDate,
+        timeSlot: request.timeSlot,
+        address: request.address,
+        notes: request.notes,
+        cancelReason: request.cancelReason,
+        items: request.items,
+        estimatedWeight: request.estimatedWeight,
+        estimatedTotal: request.estimatedTotal,
+      );
+      await DatabaseService.instance.updateTransaksi(request.id!, updated);
+      if (!mounted) return;
+      toast(context, 'Permintaan ${request.code} diterima');
+      await _muat();
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengambil permintaan: $error');
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,40 +124,53 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
           const InfoBox(
             icon: LucideIcons.zap,
             title: 'Permintaan tanpa pengepul tujuan',
-            text: 'Warga di radius 5 km menyiarkan barangnya. Ambil sebelum '
+            text:
+                'Warga di radius 5 km menyiarkan barangnya. Ambil sebelum '
                 'lapak lain.',
             textColor: AppColors.slate600,
           ),
           const SizedBox(height: 12),
           FilterChips(
-            items: const ['Semua', '≤ 2 km', 'Logam', 'Elektronik'],
+            items: const ['Semua', 'Kertas', 'Plastik', 'Logam', 'Elektronik'],
             selected: _filter,
             onSelected: (i) => setState(() => _filter = i),
           ),
           const SizedBox(height: 12),
-          for (final r in _data) ...[
-            _OpenCard(
-              code: r.$1,
-              ago: r.$2,
-              place: r.$3,
-              tags: r.$4,
-              value: r.$5,
-              onTake: () => Navigator.pushNamed(context, R.timbang),
-            ),
-            const SizedBox(height: 12),
-          ],
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_shown.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.inbox,
+              title: 'Tidak ada permintaan terbuka',
+              subtitle: 'Permintaan baru akan muncul di halaman ini.',
+            )
+          else
+            for (final request in _shown) ...[
+              _OpenCard(
+                code: request.code,
+                ago: '${request.pickupDate} · ${request.timeSlot}',
+                place: request.address['detail']?.toString() ?? 'Alamat warga',
+                tags: request.items
+                    .map(
+                      (item) =>
+                          '${item['name'] ?? 'Barang'} ±${item['weight_kg'] ?? 0} kg',
+                    )
+                    .toList(),
+                value: '± ${rupiah(request.estimatedTotal)}',
+                onTake: _busy.contains(request.id)
+                    ? () {}
+                    : () => _ambil(request),
+              ),
+              const SizedBox(height: 12),
+            ],
         ],
       ),
     );
   }
 }
-
-const _data = [
-  ('RSK-00136', '12 menit lalu', 'Karawang Barat · 1,1 km',
-      ['Besi ±15 kg', 'Aluminium ±3 kg'], '± Rp 103.500'),
-  ('RSK-00135', '40 menit lalu', 'Telukjambe Timur · 3,4 km',
-      ['TV tabung 1 unit', 'Kabel ±2 kg'], '± Rp 64.000'),
-];
 
 class _OpenCard extends StatelessWidget {
   final String code;
@@ -86,11 +197,16 @@ class _OpenCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(code,
-                    style: T.label.copyWith(color: AppColors.slate500)),
+                child: Text(
+                  code,
+                  style: T.label.copyWith(color: AppColors.slate500),
+                ),
               ),
-              const Icon(LucideIcons.clock,
-                  size: 13, color: AppColors.slate500),
+              const Icon(
+                LucideIcons.clock,
+                size: 13,
+                color: AppColors.slate500,
+              ),
               const SizedBox(width: 4),
               Text(ago, style: T.s),
             ],
@@ -98,8 +214,11 @@ class _OpenCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Icon(LucideIcons.mapPin,
-                  size: 16, color: AppColors.merk600),
+              const Icon(
+                LucideIcons.mapPin,
+                size: 16,
+                color: AppColors.merk600,
+              ),
               const SizedBox(width: 6),
               Expanded(child: Text(place, style: T.bodyBold)),
             ],
@@ -110,12 +229,16 @@ class _OpenCard extends StatelessWidget {
             runSpacing: 6,
             children: [
               for (final t in tags)
-                Pill(t,
-                    bg: AppColors.slate100,
-                    fg: AppColors.slate600,
-                    fontSize: 10,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3)),
+                Pill(
+                  t,
+                  bg: AppColors.slate100,
+                  fg: AppColors.slate600,
+                  fontSize: 10,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -133,7 +256,10 @@ class _OpenCard extends StatelessWidget {
                 ),
               ),
               PrimaryButton(
-                  label: 'Ambil Permintaan', expand: false, onTap: onTake),
+                label: 'Ambil Permintaan',
+                expand: false,
+                onTap: onTake,
+              ),
             ],
           ),
         ],

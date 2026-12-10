@@ -3,7 +3,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../admin/harga.dart' show JenisData, contohJenis, kategoriList;
+import '../../models/harga_pengepul_model.dart';
+import '../../models/pengepul_model.dart';
+import '../../services/database_service.dart';
+import '../admin/harga.dart' show JenisData, kategoriList;
 
 // CRUD Anggota 3 — Entitas target: PENGEPUL / LAPAK
 //   Create : Registrasi lapak (publik/daftar.dart) · Tambah harga beli
@@ -13,9 +16,15 @@ import '../admin/harga.dart' show JenisData, contohJenis, kategoriList;
 
 /// Data profil lapak (hanya untuk tampilan).
 class LapakData {
+  int? id;
+  int userId;
+  bool verified;
   String nama, pemilik, wa, alamat, kecamatan, jamBuka, jamTutup;
   List<String> jenis;
   LapakData({
+    this.id,
+    this.userId = 0,
+    this.verified = false,
     required this.nama,
     required this.pemilik,
     required this.wa,
@@ -26,6 +35,9 @@ class LapakData {
     required this.jenis,
   });
   LapakData copy() => LapakData(
+      id: id,
+      userId: userId,
+      verified: verified,
       nama: nama,
       pemilik: pemilik,
       wa: wa,
@@ -34,17 +46,45 @@ class LapakData {
       jamBuka: jamBuka,
       jamTutup: jamTutup,
       jenis: [...jenis]);
+
+  factory LapakData.fromModel(PengepulModel item) => LapakData(
+        id: item.id,
+        userId: item.userId,
+        verified: item.isVerified,
+        nama: item.name,
+        pemilik: item.owner,
+        wa: item.phone,
+        alamat: item.address,
+        kecamatan: item.district,
+        jamBuka: item.openTime,
+        jamTutup: item.closeTime,
+        jenis: item.acceptedCategories,
+      );
+
+  PengepulModel toModel({bool? isOpen}) => PengepulModel(
+        id: id,
+        userId: userId,
+        name: nama,
+        owner: pemilik,
+        phone: wa,
+        address: alamat,
+        district: kecamatan,
+        openTime: jamBuka,
+        closeTime: jamTutup,
+        acceptedCategories: jenis,
+        isOpen: isOpen ?? true,
+        isVerified: verified,
+      );
 }
 
 /// Harga beli lapak untuk satu jenis rongsok.
 class HargaBeliData {
+  final int? id;
+  final int? materialId;
   final JenisData jenis;
   int harga;
-  HargaBeliData(this.jenis, this.harga);
+  HargaBeliData(this.jenis, this.harga, {this.id, this.materialId});
 }
-
-JenisData _jenis(String nama) =>
-    contohJenis().firstWhere((j) => j.nama == nama);
 
 /// Status harga lapak dibanding indeks pasar.
 (String, Color) bandingIndeks(int harga, int indeks) {
@@ -63,24 +103,60 @@ class LapakScreen extends StatefulWidget {
 }
 
 class _LapakScreenState extends State<LapakScreen> {
-  final _lapak = LapakData(
-    nama: 'Lapak Hijau Karawang',
-    pemilik: 'Darto Wijaya',
-    wa: '0812-8888-1234',
-    alamat: 'Jl. Tuparev No. 88',
-    kecamatan: 'Karawang Barat',
-    jamBuka: '07.00',
-    jamTutup: '17.00',
-    jenis: ['Kertas', 'Plastik', 'Logam'],
-  );
-  final _harga = [
-    HargaBeliData(_jenis('Kardus'), 2500),
-    HargaBeliData(_jenis('Koran'), 2700),
-    HargaBeliData(_jenis('HVS / Buku'), 3200),
-    HargaBeliData(_jenis('Botol PET'), 4000),
-    HargaBeliData(_jenis('Besi'), 5200),
-  ];
-  bool _buka = true;
+  late LapakData _lapak;
+  final _harga = <HargaBeliData>[];
+  List<JenisData> _materials = [];
+  bool _buka = false;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _lapak = LapakData(
+        nama: '', pemilik: '', wa: '', alamat: '', kecamatan: '',
+        jamBuka: '', jamTutup: '', jenis: []);
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (userId == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final service = DatabaseService.instance;
+      final profiles =
+          await service.getPengepul(filters: {'user_id': '$userId'});
+      final materials = await service.getBarang();
+      if (profiles.isEmpty) {
+        throw const DatabaseException('Profil pengepul belum terdaftar.');
+      }
+      final profile = profiles.first;
+      final prices = await service
+          .getHargaPengepul(filters: {'collector_id': '${profile.id}'});
+      if (!mounted) return;
+      setState(() {
+        _lapak = LapakData.fromModel(profile);
+        _buka = profile.isOpen;
+        _materials = materials.map(JenisData.fromModel).toList();
+        _harga
+          ..clear()
+          ..addAll(prices.map((price) {
+            final item = materials.where((m) => m.id == price.materialId);
+            if (item.isEmpty) return null;
+            final jenis = JenisData.fromModel(item.first);
+            return HargaBeliData(jenis, price.price,
+                id: price.id, materialId: price.materialId);
+          }).whereType<HargaBeliData>());
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat profil lapak: $error');
+    }
+  }
 
   // "Lapak Hijau Karawang" → "HK" (kata generik dilewati).
   String get _inisial {
@@ -100,51 +176,97 @@ class _LapakScreenState extends State<LapakScreen> {
     final r = await Navigator.pushNamed(context, R.lapakEdit,
         arguments: _lapak.copy());
     if (r is LapakData && mounted) {
-      setState(() {
-        _lapak
-          ..nama = r.nama
-          ..pemilik = r.pemilik
-          ..wa = r.wa
-          ..alamat = r.alamat
-          ..kecamatan = r.kecamatan
-          ..jamBuka = r.jamBuka
-          ..jamTutup = r.jamTutup
-          ..jenis = r.jenis;
-      });
-      toast(context, 'Profil lapak diperbarui');
+      if (_lapak.id == null) {
+        toast(context, 'Profil lapak belum memiliki ID di database');
+        return;
+      }
+      try {
+        final saved = await DatabaseService.instance
+            .updatePengepul(_lapak.id!, r.toModel(isOpen: _buka));
+        if (!mounted) return;
+        setState(() => _lapak = LapakData.fromModel(saved));
+        toast(context, 'Profil lapak diperbarui');
+      } catch (error) {
+        if (mounted) toast(context, 'Gagal memperbarui lapak: $error');
+      }
     }
   }
 
   Future<void> _tambahHarga() async {
     final r = await Navigator.pushNamed(context, R.hargaBeli,
-        arguments: _HargaArgs(null, _harga.map((h) => h.jenis.nama).toList()));
+        arguments: _HargaArgs(null, _harga.map((h) => h.jenis.nama).toList(),
+            _materials));
     if (r is HargaBeliData && mounted) {
-      setState(() => _harga.add(r));
-      toast(context, 'Harga beli ${r.jenis.nama} ditambahkan');
+      if (_lapak.id == null || r.jenis.id == null) {
+        toast(context, 'Lapak atau jenis barang belum tersimpan');
+        return;
+      }
+      try {
+        final saved = await DatabaseService.instance.createHargaPengepul(
+            HargaPengepulModel(
+                collectorId: _lapak.id!,
+                materialId: r.jenis.id!,
+                price: r.harga));
+        if (!mounted) return;
+        setState(() => _harga.add(HargaBeliData(r.jenis, saved.price,
+            id: saved.id, materialId: saved.materialId)));
+        toast(context, 'Harga beli ${r.jenis.nama} ditambahkan');
+      } catch (error) {
+        if (mounted) toast(context, 'Gagal menambahkan harga beli: $error');
+      }
     }
   }
 
   Future<void> _editHarga(HargaBeliData h) async {
     final r = await Navigator.pushNamed(context, R.hargaBeli,
-        arguments: _HargaArgs(HargaBeliData(h.jenis, h.harga), const []));
+        arguments: _HargaArgs(HargaBeliData(h.jenis, h.harga,
+            id: h.id, materialId: h.materialId), const [], _materials));
     if (!mounted) return;
     if (r == 'hapus') {
-      setState(() => _harga.remove(h));
-      toast(context, 'Harga beli ${h.jenis.nama} dihapus');
+      await _hapusHarga(h, confirmed: true);
     } else if (r is HargaBeliData) {
-      setState(() => h.harga = r.harga);
-      toast(context, 'Harga ${h.jenis.nama} jadi ${rupiah(r.harga)}/kg');
+      if (h.id == null || _lapak.id == null || r.jenis.id == null) {
+        toast(context, 'ID harga beli tidak tersedia');
+        return;
+      }
+      try {
+        final saved = await DatabaseService.instance.updateHargaPengepul(
+            h.id!,
+            HargaPengepulModel(
+                id: h.id,
+                collectorId: _lapak.id!,
+                materialId: r.jenis.id!,
+                price: r.harga));
+        if (!mounted) return;
+        setState(() => h.harga = saved.price);
+        toast(context, 'Harga ${h.jenis.nama} jadi ${rupiah(r.harga)}/kg');
+      } catch (error) {
+        if (mounted) toast(context, 'Gagal memperbarui harga beli: $error');
+      }
     }
   }
 
-  Future<void> _hapusHarga(HargaBeliData h) async {
-    final ok = await confirmDialog(context,
-        title: 'Hapus harga ${h.jenis.nama}?',
-        message: 'Warga tidak bisa lagi memilih ${h.jenis.nama} saat '
-            'mengajukan penjemputan ke lapakmu.');
-    if (!ok || !mounted) return;
-    setState(() => _harga.remove(h));
-    toast(context, 'Harga beli ${h.jenis.nama} dihapus');
+  Future<void> _hapusHarga(HargaBeliData h,
+      {bool confirmed = false}) async {
+    if (!confirmed) {
+      final ok = await confirmDialog(context,
+          title: 'Hapus harga ${h.jenis.nama}?',
+          message: 'Warga tidak bisa lagi memilih ${h.jenis.nama} saat '
+              'mengajukan penjemputan ke lapakmu.');
+      if (!ok || !mounted) return;
+    }
+    if (h.id == null) {
+      toast(context, 'ID harga beli tidak tersedia');
+      return;
+    }
+    try {
+      await DatabaseService.instance.deleteHargaPengepul(h.id!);
+      if (!mounted) return;
+      setState(() => _harga.remove(h));
+      toast(context, 'Harga beli ${h.jenis.nama} dihapus');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menghapus harga beli: $error');
+    }
   }
 
   Future<void> _toggleBuka(bool v) async {
@@ -159,8 +281,22 @@ class _LapakScreenState extends State<LapakScreen> {
       if (!ok) return;
     }
     if (!mounted) return;
-    setState(() => _buka = v);
-    toast(context, v ? 'Lapak dibuka kembali' : 'Lapak ditutup sementara');
+    if (_lapak.id == null) {
+      toast(context, 'Lapak belum tersimpan');
+      return;
+    }
+    try {
+      final updated =
+          await DatabaseService.instance.updatePengepul(
+        _lapak.id!,
+        _lapak.toModel(isOpen: v),
+      );
+      if (!mounted) return;
+      setState(() => _buka = updated.isOpen);
+      toast(context, v ? 'Lapak dibuka kembali' : 'Lapak ditutup sementara');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengubah status lapak: $error');
+    }
   }
 
   Future<void> _hapusLapak() async {
@@ -170,8 +306,18 @@ class _LapakScreenState extends State<LapakScreen> {
             'dikembalikan. Pastikan tidak ada permintaan yang masih berjalan.',
         confirm: 'Hapus Lapak');
     if (!ok || !mounted) return;
-    toast(context, 'Lapak dihapus');
-    Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
+    if (_lapak.id == null) {
+      toast(context, 'Profil lapak tidak ditemukan');
+      return;
+    }
+    try {
+      await DatabaseService.instance.deletePengepul(_lapak.id!);
+      if (!mounted) return;
+      toast(context, 'Lapak dihapus');
+      Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menghapus lapak: $error');
+    }
   }
 
   @override
@@ -182,6 +328,11 @@ class _LapakScreenState extends State<LapakScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
           // Identitas
           AppCard(
             child: Column(
@@ -522,7 +673,8 @@ class _EditLapakScreenState extends State<EditLapakScreen> {
 class _HargaArgs {
   final HargaBeliData? edit;
   final List<String> sudahAda;
-  const _HargaArgs(this.edit, this.sudahAda);
+  final List<JenisData> materials;
+  const _HargaArgs(this.edit, this.sudahAda, this.materials);
 }
 
 class HargaBeliFormScreen extends StatefulWidget {
@@ -549,7 +701,9 @@ class _HargaBeliFormState extends State<HargaBeliFormScreen> {
     final ada = args?.sudahAda ?? const [];
     _pilihan = _edit != null
         ? [_edit!.jenis]
-        : contohJenis().where((j) => !ada.contains(j.nama)).toList();
+        : (args?.materials ?? [])
+            .where((j) => !ada.contains(j.nama))
+            .toList();
     _harga.text = _edit != null
         ? '${_edit!.harga}'
         : (_pilihan.isEmpty ? '' : '${_pilihan.first.indeks}');
@@ -570,7 +724,15 @@ class _HargaBeliFormState extends State<HargaBeliFormScreen> {
       toast(context, 'Isi harga beli lebih dari 0');
       return;
     }
-    Navigator.pop(context, HargaBeliData(_pilihan[_pilih], _nilai));
+    Navigator.pop(
+      context,
+      HargaBeliData(
+        _pilihan[_pilih],
+        _nilai,
+        id: _edit?.id,
+        materialId: _pilihan[_pilih].id,
+      ),
+    );
   }
 
   Future<void> _hapus() async {

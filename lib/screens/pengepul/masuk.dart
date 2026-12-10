@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../models/transaksi_model.dart';
+import '../../services/database_service.dart';
 import 'shell.dart';
 
 class PengepulMasuk extends StatefulWidget {
@@ -14,34 +16,81 @@ class PengepulMasuk extends StatefulWidget {
 
 class _PengepulMasukState extends State<PengepulMasuk> {
   int _tab = 0;
+  List<TransaksiModel> _requests = [];
+  bool _loading = true;
 
-  static const _tabs = [('Baru', 3), ('Jadwal', 2), ('Jemput', 1), ('Riwayat', 0)];
+  static const _tabNames = ['Baru', 'Jadwal', 'Jemput', 'Riwayat'];
 
-  static const _data = <List<(String, String, Tone, String, String, String, String)>>[
-    [
-      ('RSK-00133', 'Menunggu Respons', Tone.orange, 'Siti Aminah · 0,8 km',
-          'Sab, 4 Okt · 09.00–11.00', '3 jenis · ±18 kg', '± Rp 42.600'),
-      ('RSK-00132', 'Menunggu Respons', Tone.orange, 'Budi Santoso · 1,2 km',
-          'Min, 5 Okt · 07.00–09.00', 'Besi, Aluminium · ±25 kg',
-          '± Rp 131.000'),
-      ('RSK-00130', 'Menunggu Respons', Tone.orange, 'Dewi Lestari · 2,1 km',
-          'Sen, 6 Okt · 13.00–15.00', 'Kain perca · ±12 kg', '± Rp 10.800'),
-    ],
-    [
-      ('RSK-00129', 'Dijadwalkan', Tone.sky, 'Rina Wati · 1,4 km',
-          'Sab, 4 Okt · 13.00–15.00', '2 jenis · ±9 kg', '± Rp 24.300'),
-      ('RSK-00128', 'Dijadwalkan', Tone.sky, 'Agus Salim · 0,5 km',
-          'Min, 5 Okt · 09.00–11.00', 'Kardus · ±20 kg', '± Rp 50.000'),
-    ],
-    [
-      ('RSK-00131', 'Sedang Dijemput', Tone.violet, 'Siti Aminah · 0,8 km',
-          'Hari ini · 09.00–11.00', '3 jenis · ±18 kg', '± Rp 42.600'),
-    ],
-    [
-      ('RSK-00127', 'Selesai', Tone.merk, 'Siti Aminah · 0,8 km',
-          'Kam, 2 Okt · ditimbang 10.12', '2 jenis · 11,4 kg', 'Rp 32.700'),
-    ],
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (userId == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final collectors = await DatabaseService.instance
+          .getPengepul(filters: {'user_id': '$userId'});
+      if (collectors.isEmpty || collectors.first.id == null) {
+        throw const DatabaseException('Profil pengepul belum tersedia.');
+      }
+      final requests = await DatabaseService.instance.getTransaksi(
+          filters: {'collector_id': '${collectors.first.id}'});
+      if (!mounted) return;
+      setState(() {
+        _requests = requests;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      toast(context, 'Gagal memuat permintaan masuk: $error');
+    }
+  }
+
+  List<TransaksiModel> get _shown {
+    return _requestsFor(_tab);
+  }
+
+  List<TransaksiModel> _requestsFor(int tab) {
+    final status = switch (tab) {
+      0 => 'menunggu',
+      1 => 'dijadwalkan',
+      2 => 'ditimbang',
+      _ => null,
+    };
+    return _requests
+        .where((request) =>
+            status == null
+                ? request.status == 'selesai' || request.status == 'dibatalkan'
+                : request.status == status)
+        .toList();
+  }
+
+  int _countFor(int tab) => _requestsFor(tab).length;
+
+  (String, Tone) _status(String status) => switch (status) {
+        'menunggu' => ('Menunggu Respons', Tone.orange),
+        'dijadwalkan' => ('Dijadwalkan', Tone.sky),
+        'ditimbang' => ('Menunggu Konfirmasi', Tone.violet),
+        'dibatalkan' => ('Dibatalkan', Tone.slate),
+        _ => ('Selesai', Tone.merk),
+      };
+
+  String _tanggal(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return value;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    return '${date.day} ${months[date.month - 1]}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +107,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                 borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: [
-                for (int i = 0; i < _tabs.length; i++)
+                for (int i = 0; i < _tabNames.length; i++)
                   Expanded(
                     child: GestureDetector(
                       onTap: () => setState(() => _tab = i),
@@ -79,12 +128,12 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(_tabs[i].$1,
+                            Text(_tabNames[i],
                                 style: T.label.copyWith(
                                     color: i == _tab
                                         ? AppColors.slate900
                                         : AppColors.slate500)),
-                            if (_tabs[i].$2 > 0) ...[
+                            if (_countFor(i) > 0) ...[
                               const SizedBox(width: 5),
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -95,7 +144,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                                       : AppColors.slate200,
                                   borderRadius: BorderRadius.circular(999),
                                 ),
-                                child: Text('${_tabs[i].$2}',
+                                child: Text('${_countFor(i)}',
                                     style: T.xs.copyWith(
                                         color: i == _tab
                                             ? AppColors.putih
@@ -111,19 +160,44 @@ class _PengepulMasukState extends State<PengepulMasuk> {
             ),
           ),
           const SizedBox(height: 12),
-          for (final r in _data[_tab]) ...[
-            RequestCard(
-              code: r.$1,
-              status: r.$2,
-              tone: r.$3,
-              title: r.$4,
-              schedule: r.$5,
-              summary: r.$6,
-              amount: r.$7,
-              onTap: () => Navigator.pushNamed(context, R.timbang),
-            ),
-            const SizedBox(height: 12),
-          ],
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_shown.isEmpty)
+            const EmptyState(
+              icon: LucideIcons.inbox,
+              title: 'Tidak ada permintaan',
+              subtitle: 'Permintaan dengan status ini akan muncul di sini.',
+            )
+          else
+            for (final request in _shown) ...[
+              Builder(builder: (context) {
+                final (status, tone) = _status(request.status);
+                final weight = request.items.fold<double>(
+                  0,
+                  (sum, item) =>
+                      sum +
+                      (double.tryParse(item['weight_kg']?.toString() ?? '') ??
+                          0),
+                );
+                return RequestCard(
+                  code: request.code,
+                  status: status,
+                  tone: tone,
+                  title: request.userName,
+                  schedule:
+                      '${_tanggal(request.pickupDate)} · ${request.timeSlot}',
+                  summary:
+                      '${request.items.length} jenis · ±${weight.toStringAsFixed(1)} kg',
+                  amount: '± ${rupiah(request.estimatedTotal)}',
+                  onTap: () => Navigator.pushNamed(context, R.timbang,
+                      arguments: request),
+                );
+              }),
+              const SizedBox(height: 12),
+            ],
           const InfoBox(
             icon: LucideIcons.clock,
             text: 'Respons dalam 24 jam menjaga skor tingkat penerimaanmu.',
