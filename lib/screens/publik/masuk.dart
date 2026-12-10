@@ -192,6 +192,24 @@ class _MasukScreenState extends State<MasukScreen> {
                   ),
                   const Divider(height: 1, color: AppColors.line),
                   _DemoRow(
+                    'Lapak Berkah',
+                    'demo.pengepul2@rongsokku.test',
+                    _demoPassword,
+                    onTap: _loading
+                        ? () {}
+                        : () => _masukDemo('demo.pengepul2@rongsokku.test'),
+                  ),
+                  const Divider(height: 1, color: AppColors.line),
+                  _DemoRow(
+                    'Mandiri Adiarsa',
+                    'demo.pengepul3@rongsokku.test',
+                    _demoPassword,
+                    onTap: _loading
+                        ? () {}
+                        : () => _masukDemo('demo.pengepul3@rongsokku.test'),
+                  ),
+                  const Divider(height: 1, color: AppColors.line),
+                  _DemoRow(
                     'Admin',
                     'demo.admin@rongsokku.test',
                     _demoPassword,

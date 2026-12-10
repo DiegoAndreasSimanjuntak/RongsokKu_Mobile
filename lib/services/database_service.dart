@@ -95,10 +95,17 @@ class DatabaseService {
           .timeout(_timeout);
       final body = _decode(response);
       final data = body['data'];
-      if (data is! List) {
+      final List<dynamic> rows;
+      if (data is List) {
+        rows = data;
+      } else if (data is Map) {
+        rows = [data];
+      } else if (data == null && filters.containsKey('id')) {
+        rows = [];
+      } else {
         throw const DatabaseException('Daftar data API tidak valid.');
       }
-      return data
+      return rows
           .whereType<Map>()
           .map((item) => parse(Map<String, dynamic>.from(item)))
           .toList();
@@ -238,10 +245,28 @@ class DatabaseService {
   Future<List<SengketaModel>> getSengketa({
     Map<String, String> filters = const {},
   }) => _list('disputes', SengketaModel.fromMap, filters: filters);
+  Future<List<SengketaModel>> getSengketaForRequest(int requestId) =>
+      getSengketa(filters: {'request_id': '$requestId'});
   Future<SengketaModel> createSengketa(SengketaModel item) =>
       _create('disputes', item.toMap(), SengketaModel.fromMap);
   Future<SengketaModel> updateSengketa(int id, SengketaModel item) =>
       _update('disputes', id, item.toMap(), SengketaModel.fromMap);
+  Future<SengketaModel> resolveSengketa(
+    int id,
+    SengketaModel item, {
+    int? resolvedTotal,
+  }) => _request(
+    () => http.put(
+      _uri('disputes', query: {'id': '$id'}),
+      headers: const {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({
+        ...item.toMap(),
+        'resolve_dispute': true,
+        'resolved_total': ?resolvedTotal,
+      }),
+    ),
+    SengketaModel.fromMap,
+  );
   Future<void> deleteSengketa(int id) => _delete('disputes', id);
 
   Future<UserModel> login(String email, String password) => _request(

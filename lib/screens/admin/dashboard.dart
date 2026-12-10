@@ -75,11 +75,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
     }
   }
 
+  Future<void> _bukaSengketa([SengketaModel? dispute]) async {
+    await Navigator.pushNamed(context, R.sengketa, arguments: dispute);
+    if (mounted) await _muat();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: panelBar('Dashboard Admin', 'Ringkasan platform'),
-      bottomNavigationBar: adminNav(context, 0),
+      bottomNavigationBar: adminNav(context, 0, onSengketaReturned: _muat),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -207,7 +212,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             ? 'Tidak ada sengketa terbuka'
                             : '${_openDisputes.length} sengketa menunggu',
                         count: _openDisputes.length,
-                        onTap: () => Navigator.pushNamed(context, R.sengketa),
+                        onTap: _bukaSengketa,
                       ),
                     ],
                   ),
@@ -233,11 +238,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       icon: LucideIcons.triangleAlert,
                       title: _openDisputes.first.code,
                       subtitle: _openDisputes.first.complaint,
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        R.sengketa,
-                        arguments: _openDisputes.first,
-                      ),
+                      onTap: () => _bukaSengketa(_openDisputes.first),
                     ),
                   ),
                 ],

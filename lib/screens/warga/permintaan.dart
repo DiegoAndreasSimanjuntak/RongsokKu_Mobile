@@ -5,7 +5,9 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/transaksi_model.dart';
 import '../../models/riwayat_transaksi_model.dart';
+import '../../models/sengketa_model.dart';
 import '../../services/database_service.dart';
+import '../../widgets/sengketa_status_info.dart';
 import 'shell.dart';
 
 // CRUD Anggota 4 — TRANSAKSI: Permintaan Penjemputan
@@ -228,6 +230,7 @@ class PermintaanListScreen extends StatefulWidget {
 class _PermintaanListScreenState extends State<PermintaanListScreen> {
   int _tab = 0;
   final _data = <PermintaanData>[];
+  final _disputes = <int, SengketaModel>{};
   bool _loading = true;
 
   @override
@@ -246,11 +249,33 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
       final items = await DatabaseService.instance.getTransaksi(
         filters: {'user_id': '$userId'},
       );
+      final disputedRequests = items
+          .where(
+            (item) =>
+                item.id != null &&
+                (item.status == 'ditimbang' || item.status == 'selesai'),
+          )
+          .toList();
+      final disputeLists = await Future.wait(
+        disputedRequests.map(
+          (item) => DatabaseService.instance.getSengketaForRequest(item.id!),
+        ),
+      );
+      final disputes = <int, SengketaModel>{};
+      for (var index = 0; index < disputedRequests.length; index++) {
+        final rows = disputeLists[index];
+        if (rows.isNotEmpty) {
+          disputes[disputedRequests[index].id!] = rows.first;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _data
           ..clear()
           ..addAll(items.map(PermintaanData.fromModel));
+        _disputes
+          ..clear()
+          ..addAll(disputes);
         _loading = false;
       });
     } catch (error) {
@@ -278,11 +303,9 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
     );
     if (!mounted) return;
     if (r == 'hapus') {
-      setState(() => _data.remove(p));
       toast(context, '${p.kode} dihapus dari riwayat');
-    } else {
-      setState(() {}); // status / isi mungkin berubah di layar detail
     }
+    await _muat();
   }
 
   Future<void> _hapus(PermintaanData p) async {
@@ -319,9 +342,11 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
         notif: false,
       ),
       bottomNavigationBar: wargaNav(context, 2),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: _muat,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
           FilterChips(
             items: [
               'Aktif (${_aktif.length})',
@@ -348,6 +373,7 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
           for (final p in shown) ...[
             _Card(
               p,
+              sengketa: p.id == null ? null : _disputes[p.id],
               onTap: () => _buka(p),
               onHapus: p.status == StatusP.dibatalkan ? () => _hapus(p) : null,
             ),
@@ -362,7 +388,8 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
               onTap: () => Navigator.pushNamed(context, R.a1),
             ),
           ],
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -370,9 +397,15 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
 
 class _Card extends StatelessWidget {
   final PermintaanData p;
+  final SengketaModel? sengketa;
   final VoidCallback onTap;
   final VoidCallback? onHapus;
-  const _Card(this.p, {required this.onTap, this.onHapus});
+  const _Card(
+    this.p, {
+    required this.sengketa,
+    required this.onTap,
+    this.onHapus,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -390,6 +423,10 @@ class _Card extends StatelessWidget {
               StatusPill(label, tone: tone),
             ],
           ),
+          if (sengketa != null) ...[
+            const SizedBox(height: 10),
+            SengketaStatusInfo(sengketa: sengketa!),
+          ],
           const SizedBox(height: 10),
           Text(p.lapak, style: T.bodyBold),
           const SizedBox(height: 8),
@@ -451,6 +488,13 @@ class PermintaanDetailScreen extends StatefulWidget {
 class _PermintaanDetailState extends State<PermintaanDetailScreen> {
   late PermintaanData p;
   bool _init = false;
+  bool _saving = false;
+  SengketaModel? _sengketa;
+  bool _showDisputeForm = false;
+  String? _disputeError;
+  final _disputeController = TextEditingController();
+  final _disputeFocusNode = FocusNode();
+  final _detailScrollController = ScrollController();
 
   static const _alasan = [
     'Jadwal tidak cocok',
@@ -460,6 +504,14 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
   ];
 
   @override
+  void dispose() {
+    _disputeController.dispose();
+    _disputeFocusNode.dispose();
+    _detailScrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_init) return;
@@ -467,6 +519,18 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
     p =
         (ModalRoute.of(context)?.settings.arguments as PermintaanData?) ??
         PermintaanData.empty();
+    if (p.id != null) _muatSengketa(p.id!);
+  }
+
+  Future<void> _muatSengketa(int requestId) async {
+    try {
+      final disputes = await DatabaseService.instance.getSengketaForRequest(
+        requestId,
+      );
+      if (mounted) setState(() => _sengketa = disputes.firstOrNull);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memuat status sengketa: $error');
+    }
   }
 
   Future<void> _edit() async {
@@ -620,10 +684,12 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
   }
 
   Future<void> _konfirmasiHasil() async {
+    if (_saving) return;
     if (p.id == null) {
       toast(context, 'ID permintaan tidak tersedia');
       return;
     }
+    setState(() => _saving = true);
     final completed = p.copy()..status = StatusP.selesai;
     try {
       final saved = await DatabaseService.instance.updateTransaksi(
@@ -650,6 +716,69 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
       toast(context, 'Hasil timbang dikonfirmasi');
     } catch (error) {
       if (mounted) toast(context, 'Gagal mengonfirmasi hasil: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _bukaFormSengketa() {
+    setState(() {
+      _disputeController.clear();
+      _disputeError = null;
+      _showDisputeForm = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_detailScrollController.hasClients) return;
+      _detailScrollController.animateTo(
+        _detailScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  void _tutupFormSengketa() {
+    _disputeFocusNode.unfocus();
+    setState(() {
+      _disputeController.clear();
+      _disputeError = null;
+      _showDisputeForm = false;
+    });
+  }
+
+  Future<void> _ajukanSengketa() async {
+    if (_saving) return;
+    if (p.id == null) {
+      toast(context, 'ID permintaan tidak tersedia');
+      return;
+    }
+    final complaint = _disputeController.text.trim();
+    if (complaint.isEmpty) {
+      setState(() => _disputeError = 'Keterangan wajib diisi');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final created = await DatabaseService.instance.createSengketa(
+        SengketaModel(
+          code: 'SKT-${DateTime.now().millisecondsSinceEpoch}',
+          requestId: p.id!,
+          complaint: complaint,
+        ),
+      );
+      if (!mounted) return;
+      _disputeFocusNode.unfocus();
+      setState(() {
+        _sengketa = created;
+        _disputeController.clear();
+        _disputeError = null;
+        _showDisputeForm = false;
+      });
+      toast(context, 'Sengketa berhasil diajukan');
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal mengajukan sengketa: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -667,6 +796,7 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
     return Scaffold(
       appBar: subBar(p.kode, p.lapak),
       body: ListView(
+        controller: _detailScrollController,
         padding: const EdgeInsets.all(16),
         children: [
           AppCard(
@@ -695,6 +825,10 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
               ],
             ),
           ),
+          if (_sengketa != null) ...[
+            const SizedBox(height: 12),
+            SengketaStatusInfo(sengketa: _sengketa!, includeComplaint: true),
+          ],
           const SizedBox(height: 12),
           // Barang
           AppCard(
@@ -766,6 +900,62 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
               ],
             ),
           ),
+          if (p.status == StatusP.ditimbang) ...[
+            const SizedBox(height: 12),
+            Visibility(
+              visible: _showDisputeForm,
+              maintainState: true,
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Ajukan sengketa', style: T.bodyBold),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Jelaskan masalah pada hasil timbang atau transaksi ini.',
+                      style: T.s,
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _disputeController,
+                      focusNode: _disputeFocusNode,
+                      minLines: 2,
+                      maxLines: 4,
+                      onChanged: (value) {
+                        if (_disputeError != null && value.trim().isNotEmpty) {
+                          setState(() => _disputeError = null);
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Jelaskan masalah',
+                        alignLabelWithHint: true,
+                        errorText: _disputeError,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlineButton(
+                            label: 'Batal',
+                            onTap: _saving ? () {} : _tutupFormSengketa,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: PrimaryButton(
+                            label: _saving ? 'Mengirim...' : 'Kirim Sengketa',
+                            color: AppColors.rose600,
+                            onTap: _saving ? () {} : _ajukanSengketa,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (p.bisaDiubah) ...[
             const SizedBox(height: 12),
             const InfoBox(
@@ -780,12 +970,27 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
         ],
       ),
       bottomNavigationBar: p.status == StatusP.ditimbang
-          ? BottomActions(
-              child: PrimaryButton(
-                label: 'Konfirmasi Hasil Timbang',
-                onTap: _konfirmasiHasil,
-              ),
-            )
+          ? _showDisputeForm
+                ? null
+                : BottomActions(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PrimaryButton(
+                          label: _saving
+                              ? 'Menyimpan...'
+                              : 'Konfirmasi Hasil Timbang',
+                          onTap: _saving ? () {} : _konfirmasiHasil,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlineButton(
+                          label: 'Ajukan Sengketa',
+                          color: AppColors.rose600,
+                          onTap: _saving ? () {} : _bukaFormSengketa,
+                        ),
+                      ],
+                    ),
+                  )
           : p.bisaDiubah
           ? BottomActions(
               child: Row(

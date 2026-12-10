@@ -21,12 +21,65 @@ class _SengketaScreenState extends State<SengketaScreen> {
   bool _initialized = false;
   SengketaModel? _sengketa;
   TransaksiModel? _permintaan;
+  bool get _menunggu => _sengketa?.status == 'menunggu';
 
   static const _opsi = [
     ('Pakai harga awal', 'Total dihitung ulang dengan harga terkunci'),
     ('Pakai hasil timbang', 'Pertahankan nilai yang dibayar di lokasi'),
     ('Kompromi', 'Selisih ditanggung bersama 50:50'),
   ];
+
+  int _hargaTerkunci(TransaksiModel request) {
+    if (request.items.isEmpty) {
+      throw const DatabaseException(
+        'Rincian barang tidak tersedia untuk menghitung ulang harga.',
+      );
+    }
+    return request.items.fold<int>(0, (total, item) {
+      final price = int.tryParse(item['price']?.toString() ?? '');
+      final weight = double.tryParse(item['weight_kg']?.toString() ?? '');
+      if (price == null || weight == null || price < 0 || weight < 0) {
+        throw const DatabaseException(
+          'Harga atau berat barang tidak valid untuk menghitung keputusan.',
+        );
+      }
+      return total + (price * weight).round();
+    });
+  }
+
+  int _totalPenyelesaian(TransaksiModel request) {
+    final totalHasilTimbang = request.finalTotal ?? request.estimatedTotal;
+    final totalTerkunci = _hargaTerkunci(request);
+    if (totalHasilTimbang < 0 || totalTerkunci < 0) {
+      throw const DatabaseException('Total transaksi tidak valid.');
+    }
+    return switch (_keputusan) {
+      0 => totalTerkunci,
+      1 => totalHasilTimbang,
+      _ => ((totalTerkunci + totalHasilTimbang) / 2).round(),
+    };
+  }
+
+  TransaksiModel _denganTotalFinal(TransaksiModel request, int total) =>
+      TransaksiModel(
+        id: request.id,
+        code: request.code,
+        userId: request.userId,
+        collectorId: request.collectorId,
+        collectorName: request.collectorName,
+        userName: request.userName,
+        status: request.status,
+        pickupDate: request.pickupDate,
+        timeSlot: request.timeSlot,
+        address: request.address,
+        notes: request.notes,
+        cancelReason: request.cancelReason,
+        items: request.items,
+        estimatedWeight: request.estimatedWeight,
+        estimatedTotal: request.estimatedTotal,
+        finalWeight: request.finalWeight,
+        finalTotal: total,
+      );
 
   @override
   void didChangeDependencies() {
@@ -41,7 +94,10 @@ class _SengketaScreenState extends State<SengketaScreen> {
       final disputes = await DatabaseService.instance.getSengketa();
       SengketaModel? selected;
       if (routeDispute == null) {
-        selected = disputes.isEmpty ? null : disputes.first;
+        selected = disputes
+            .where((item) => item.status == 'menunggu')
+            .firstOrNull;
+        selected ??= disputes.isEmpty ? null : disputes.first;
       } else {
         for (final item in disputes) {
           if (item.id == routeDispute.id) {
@@ -76,8 +132,24 @@ class _SengketaScreenState extends State<SengketaScreen> {
       toast(context, 'Sengketa tidak ditemukan');
       return;
     }
+    if (dispute!.status != 'menunggu') {
+      toast(context, 'Sengketa ini sudah dikonfirmasi');
+      return;
+    }
+    final request = _permintaan;
+    final int? resolvedTotal;
+    if (request?.status == 'ditimbang') {
+      try {
+        resolvedTotal = _totalPenyelesaian(request!);
+      } catch (error) {
+        toast(context, 'Gagal menghitung penyelesaian: $error');
+        return;
+      }
+    } else {
+      resolvedTotal = null;
+    }
     final saved = SengketaModel(
-      id: dispute!.id,
+      id: dispute.id,
       code: dispute.code,
       requestId: dispute.requestId,
       complaint: dispute.complaint,
@@ -88,9 +160,18 @@ class _SengketaScreenState extends State<SengketaScreen> {
     );
     setState(() => _saving = true);
     try {
-      await DatabaseService.instance.updateSengketa(dispute.id!, saved);
+      final updated = await DatabaseService.instance.resolveSengketa(
+        dispute.id!,
+        saved,
+        resolvedTotal: resolvedTotal,
+      );
       if (!mounted) return;
-      setState(() => _sengketa = saved);
+      setState(() {
+        _sengketa = updated;
+        if (resolvedTotal != null && request != null) {
+          _permintaan = _denganTotalFinal(request, resolvedTotal);
+        }
+      });
       toast(context, 'Keputusan sengketa berhasil disimpan');
     } catch (error) {
       if (mounted) toast(context, 'Gagal memutuskan sengketa: $error');
@@ -106,6 +187,7 @@ class _SengketaScreenState extends State<SengketaScreen> {
     final items = request?.items ?? const <Map<String, dynamic>>[];
     final totalAwal = request?.estimatedTotal ?? 0;
     final totalFinal = request?.finalTotal ?? totalAwal;
+    final menunggu = _menunggu;
     return Scaffold(
       appBar: subBar(
         dispute?.code ?? 'Sengketa',
@@ -138,12 +220,11 @@ class _SengketaScreenState extends State<SengketaScreen> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              dispute.complaint,
-                              style: T.bodyBold.copyWith(
-                                color: AppColors.rose700,
-                              ),
-                            ),
+                            child: Text('Aduan warga', style: T.bodyBold),
+                          ),
+                          StatusPill(
+                            menunggu ? 'Menunggu' : 'Terkonfirmasi',
+                            tone: menunggu ? Tone.orange : Tone.merk,
                           ),
                         ],
                       ),
@@ -232,94 +313,168 @@ class _SengketaScreenState extends State<SengketaScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                const FieldLabel('Keputusan'),
-                const SizedBox(height: 8),
-                for (int i = 0; i < _opsi.length; i++) ...[
-                  AppCard(
-                    onTap: () => setState(() => _keputusan = i),
-                    color: i == _keputusan ? AppColors.merk50 : AppColors.putih,
-                    borderColor: i == _keputusan
-                        ? AppColors.merk500
-                        : AppColors.slate200,
-                    borderWidth: i == _keputusan ? 1.5 : 1,
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.putih,
-                            border: Border.all(
-                              color: i == _keputusan
-                                  ? AppColors.merk600
-                                  : AppColors.slate300,
-                              width: i == _keputusan ? 6 : 1.5,
+                if (request != null && request.status != 'ditimbang') ...[
+                  const SizedBox(height: 12),
+                  const InfoBox(
+                    icon: LucideIcons.info,
+                    text:
+                        'Permintaan sudah selesai. Keputusan ini hanya dicatat; '
+                        'pembayaran, komisi, dan saldo historis tidak diubah.',
+                    bg: AppColors.sky50,
+                    fg: AppColors.sky700,
+                  ),
+                ],
+                if (menunggu) ...[
+                  const SizedBox(height: 16),
+                  const FieldLabel('Keputusan'),
+                  const SizedBox(height: 8),
+                  for (int i = 0; i < _opsi.length; i++) ...[
+                    AppCard(
+                      onTap: () => setState(() => _keputusan = i),
+                      color: i == _keputusan
+                          ? AppColors.merk50
+                          : AppColors.putih,
+                      borderColor: i == _keputusan
+                          ? AppColors.merk500
+                          : AppColors.slate200,
+                      borderWidth: i == _keputusan ? 1.5 : 1,
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.putih,
+                              border: Border.all(
+                                color: i == _keputusan
+                                    ? AppColors.merk600
+                                    : AppColors.slate300,
+                                width: i == _keputusan ? 6 : 1.5,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_opsi[i].$1, style: T.bodyBold),
+                                Text(_opsi[i].$2, style: T.s),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ] else ...[
+                  const SizedBox(height: 12),
+                  AppCard(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          LucideIcons.circleCheck,
+                          size: 20,
+                          color: AppColors.merk600,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(_opsi[i].$1, style: T.bodyBold),
-                              Text(_opsi[i].$2, style: T.s),
+                              Text(
+                                'Keputusan terkonfirmasi',
+                                style: T.bodyBold,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Penyelesaian: ${dispute.resolution.isEmpty ? '-' : dispute.resolution}',
+                                style: T.s,
+                              ),
+                              Text(
+                                dispute.penalty
+                                    ? 'Peringatan diberikan kepada pengepul.'
+                                    : 'Tidak ada peringatan untuk pengepul.',
+                                style: T.s,
+                              ),
                             ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
                 ],
               ],
             ),
-      bottomNavigationBar: BottomActions(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: () => setState(() => _sanksi = !_sanksi),
-              child: Row(
-                children: [
-                  Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: _sanksi ? AppColors.rose600 : AppColors.putih,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: _sanksi ? AppColors.rose600 : AppColors.slate300,
-                        width: 1.5,
-                      ),
+      bottomNavigationBar: !_loading && dispute != null
+          ? BottomActions(
+              child: menunggu
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          onTap: _saving
+                              ? null
+                              : () => setState(() => _sanksi = !_sanksi),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 18,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  color: _sanksi
+                                      ? AppColors.rose600
+                                      : AppColors.putih,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: _sanksi
+                                        ? AppColors.rose600
+                                        : AppColors.slate300,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: _sanksi
+                                    ? const Icon(
+                                        LucideIcons.check,
+                                        size: 12,
+                                        color: AppColors.putih,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Beri sanksi peringatan ke pengepul',
+                                style: T.s.copyWith(color: AppColors.slate700),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        PrimaryButton(
+                          label: _saving
+                              ? 'Menyimpan keputusan...'
+                              : 'Konfirmasi Sengketa',
+                          onTap: _saving ? () {} : _putuskan,
+                        ),
+                      ],
+                    )
+                  : const Row(
+                      children: [
+                        Icon(
+                          LucideIcons.circleCheck,
+                          size: 18,
+                          color: AppColors.merk600,
+                        ),
+                        SizedBox(width: 8),
+                        Text('Sengketa sudah terkonfirmasi'),
+                      ],
                     ),
-                    child: _sanksi
-                        ? const Icon(
-                            LucideIcons.check,
-                            size: 12,
-                            color: AppColors.putih,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Beri sanksi peringatan ke pengepul',
-                    style: T.s.copyWith(color: AppColors.slate700),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            PrimaryButton(
-              label: 'Putuskan Sengketa',
-              onTap: _saving ? () {} : _putuskan,
-            ),
-          ],
-        ),
-      ),
+            )
+          : null,
     );
   }
 }

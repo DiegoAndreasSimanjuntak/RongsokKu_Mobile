@@ -563,6 +563,7 @@ class Ajukan3Screen extends StatefulWidget {
 }
 
 class _Ajukan3State extends State<Ajukan3Screen> {
+  final DateTime _tanggalHariIni = DateUtils.dateOnly(DateTime.now());
   int _hari = 2;
   int _jam = 1;
   int _alamat = 0;
@@ -719,7 +720,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                   (num.tryParse(item['price']?.toString() ?? '') ?? 0))
               .round(),
     );
-    final date = DateTime.now().add(Duration(days: _hari + 1));
+    final date = _tanggalHariIni.add(Duration(days: _hari + 1));
     final dateOnly =
         '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     final code = 'RSK-${DateTime.now().millisecondsSinceEpoch}';
@@ -755,13 +756,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
     }
   }
 
-  static const _hariList = [
-    ('Kam', '2'),
-    ('Jum', '3'),
-    ('Sab', '4'),
-    ('Min', '5'),
-    ('Sen', '6'),
-  ];
+  static const _namaHari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
   static const _jamList = [
     '07.00–09.00',
     '09.00–11.00',
@@ -771,6 +766,10 @@ class _Ajukan3State extends State<Ajukan3Screen> {
 
   @override
   Widget build(BuildContext context) {
+    final tanggalJemput = List.generate(
+      5,
+      (index) => _tanggalHariIni.add(Duration(days: index + 1)),
+    );
     final estimatedWeight = _items.fold<double>(
       0,
       (sum, item) =>
@@ -840,7 +839,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              for (int i = 0; i < _hariList.length; i++) ...[
+              for (int i = 0; i < tanggalJemput.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(
                   child: GestureDetector(
@@ -860,7 +859,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            _hariList[i].$1,
+                            _namaHari[tanggalJemput[i].weekday - 1],
                             style: T.s.copyWith(
                               color: i == _hari
                                   ? AppColors.merk100
@@ -868,7 +867,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                             ),
                           ),
                           Text(
-                            _hariList[i].$2,
+                            '${tanggalJemput[i].day}',
                             style: T.m.copyWith(
                               color: i == _hari
                                   ? AppColors.putih

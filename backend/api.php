@@ -102,6 +102,14 @@ function decode_json_fields(array $row, array $jsonFields): array
     return $row;
 }
 
+function database_value(array $definition, string $field, mixed $value): mixed
+{
+    if (in_array($field, $definition['json'], true)) {
+        return json_encode($value, JSON_UNESCAPED_UNICODE);
+    }
+    return is_bool($value) ? (int)$value : $value;
+}
+
 try {
     $pdo = database_connection();
     $method = $_SERVER['REQUEST_METHOD'];
@@ -179,10 +187,7 @@ try {
                 continue;
             }
             $columns[] = $field;
-            $value = $body[$field];
-            $values[] = in_array($field, $definition['json'], true)
-                ? json_encode($value, JSON_UNESCAPED_UNICODE)
-                : $value;
+            $values[] = database_value($definition, $field, $body[$field]);
         }
         if (!$columns) respond(422, ['success' => false, 'message' => 'Tidak ada field untuk disimpan.']);
         $names = implode(', ', array_map(static fn($field) => "`{$field}`", $columns));
@@ -201,6 +206,50 @@ try {
     if ($method === 'PUT') {
         if (!$id) respond(400, ['success' => false, 'message' => 'ID wajib diisi.']);
         $body = read_body();
+        $resolveDispute = $resource === 'disputes'
+            && ($body['resolve_dispute'] ?? false) === true;
+        $applyResolvedTotal = $resolveDispute
+            && array_key_exists('resolved_total', $body);
+        if ($resolveDispute) {
+            if ($applyResolvedTotal) {
+                $resolvedTotal = filter_var($body['resolved_total'], FILTER_VALIDATE_INT);
+                if ($resolvedTotal === false || $resolvedTotal < 0) {
+                    respond(422, ['success' => false, 'message' => 'Total penyelesaian tidak valid.']);
+                }
+            }
+
+            $pdo->beginTransaction();
+            $disputeQuery = $pdo->prepare(
+                'SELECT request_id, status FROM disputes WHERE id = ? FOR UPDATE'
+            );
+            $disputeQuery->execute([$id]);
+            $lockedDispute = $disputeQuery->fetch();
+            if (!$lockedDispute) {
+                respond(404, ['success' => false, 'message' => 'Sengketa tidak ditemukan.']);
+            }
+            if ($lockedDispute['status'] !== 'menunggu') {
+                respond(409, ['success' => false, 'message' => 'Sengketa sudah diputuskan.']);
+            }
+
+            $requestQuery = $pdo->prepare(
+                'SELECT status FROM pickup_requests WHERE id = ? FOR UPDATE'
+            );
+            $requestQuery->execute([$lockedDispute['request_id']]);
+            $lockedRequest = $requestQuery->fetch();
+            if (!$lockedRequest || $lockedRequest['status'] !== 'ditimbang') {
+                if ($applyResolvedTotal) {
+                    respond(409, [
+                        'success' => false,
+                        'message' => 'Permintaan tidak lagi menunggu konfirmasi hasil timbang.',
+                    ]);
+                }
+            } elseif ($applyResolvedTotal) {
+                $updateTotal = $pdo->prepare(
+                    'UPDATE pickup_requests SET final_total = ? WHERE id = ?'
+                );
+                $updateTotal->execute([$resolvedTotal, $lockedDispute['request_id']]);
+            }
+        }
         $sets = [];
         $values = [];
         foreach ($definition['fields'] as $field) {
@@ -212,10 +261,7 @@ try {
                 continue;
             }
             $sets[] = "`{$field}` = ?";
-            $value = $body[$field];
-            $values[] = in_array($field, $definition['json'], true)
-                ? json_encode($value, JSON_UNESCAPED_UNICODE)
-                : $value;
+            $values[] = database_value($definition, $field, $body[$field]);
         }
         if (!$sets) respond(422, ['success' => false, 'message' => 'Tidak ada field untuk diperbarui.']);
         $values[] = $id;
@@ -227,6 +273,7 @@ try {
         if (!$row) respond(404, ['success' => false, 'message' => 'Data tidak ditemukan.']);
         $row = decode_json_fields($row, $definition['json']);
         if ($resource === 'users') $row = public_user($row);
+        if ($resolveDispute) $pdo->commit();
         respond(200, ['success' => true, 'data' => $row]);
     }
 
@@ -241,9 +288,11 @@ try {
     header('Allow: GET, POST, PUT, DELETE, OPTIONS');
     respond(405, ['success' => false, 'message' => 'Metode HTTP tidak diizinkan.']);
 } catch (PDOException $error) {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     error_log($error->getMessage());
     respond(500, ['success' => false, 'message' => 'Kesalahan database. Periksa skema dan konfigurasi koneksi.']);
 } catch (Throwable $error) {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     error_log($error->getMessage());
     respond(500, ['success' => false, 'message' => 'Kesalahan server.']);
 }

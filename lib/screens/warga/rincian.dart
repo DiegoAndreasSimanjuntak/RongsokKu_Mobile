@@ -7,6 +7,7 @@ import '../../routes.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../widgets/sengketa_status_info.dart';
 
 class RincianScreen extends StatefulWidget {
   const RincianScreen({super.key});
@@ -17,6 +18,7 @@ class RincianScreen extends StatefulWidget {
 
 class _RincianScreenState extends State<RincianScreen> {
   TransaksiModel? _request;
+  SengketaModel? _sengketa;
   bool _loading = true;
   bool _saving = false;
   bool _initialized = false;
@@ -46,9 +48,13 @@ class _RincianScreenState extends State<RincianScreen> {
           orElse: () => null,
         );
       }
+      final disputes = selected?.id == null
+          ? <SengketaModel>[]
+          : await DatabaseService.instance.getSengketaForRequest(selected!.id!);
       if (!mounted) return;
       setState(() {
         _request = selected;
+        _sengketa = disputes.firstOrNull;
         _loading = false;
       });
     } catch (error) {
@@ -153,7 +159,7 @@ class _RincianScreenState extends State<RincianScreen> {
     if (complaint == null || !mounted) return;
     setState(() => _saving = true);
     try {
-      await DatabaseService.instance.createSengketa(
+      final created = await DatabaseService.instance.createSengketa(
         SengketaModel(
           code: 'SKT-${DateTime.now().millisecondsSinceEpoch}',
           requestId: request!.id!,
@@ -161,6 +167,7 @@ class _RincianScreenState extends State<RincianScreen> {
         ),
       );
       if (!mounted) return;
+      setState(() => _sengketa = created);
       toast(context, 'Sengketa berhasil diajukan');
     } catch (error) {
       if (mounted) toast(context, 'Gagal mengajukan sengketa: $error');
@@ -222,6 +229,13 @@ class _RincianScreenState extends State<RincianScreen> {
                     ],
                   ),
                 ),
+                if (_sengketa != null) ...[
+                  const SizedBox(height: 12),
+                  SengketaStatusInfo(
+                    sengketa: _sengketa!,
+                    includeComplaint: true,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 AppCard(
                   child: Column(

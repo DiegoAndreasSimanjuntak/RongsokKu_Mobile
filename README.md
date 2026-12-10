@@ -92,12 +92,16 @@ untuk mengisi kredensial dan masuk:
 | --- | --- | --- |
 | Warga | `demo.warga@rongsokku.test` | `Demo12345!` |
 | Pengepul | `demo.pengepul@rongsokku.test` | `Demo12345!` |
+| Pengepul (Lapak Berkah) | `demo.pengepul2@rongsokku.test` | `Demo12345!` |
+| Pengepul (Mandiri Adiarsa) | `demo.pengepul3@rongsokku.test` | `Demo12345!` |
 | Admin | `demo.admin@rongsokku.test` | `Demo12345!` |
 
 Seed juga menyediakan alamat, permintaan, transaksi, top-up, sengketa, dan satu
-pendaftaran pengepul untuk antrean verifikasi admin. Data saldo dan transaksi
-terikat pada akun demo pengepul. Pengepul yang baru didaftarkan memiliki data
-sendiri dan saldo awal nol.
+pendaftaran pengepul untuk antrean verifikasi admin. Tiga lapak demo yang
+terverifikasi memiliki kategori, jarak, rating, dan harga beli berbeda agar
+warga dapat membandingkan pilihan. Aktivitas saldo dan transaksi contoh hanya
+terikat pada akun pengepul demo utama. Akun pengepul demo tambahan dan pengepul
+yang baru didaftarkan memiliki data sendiri dan saldo awal nol.
 
 Akun ini untuk pengembangan lokal/kuliah. Jangan gunakan kredensial demo untuk
 deployment publik.

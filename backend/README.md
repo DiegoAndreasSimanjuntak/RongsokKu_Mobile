@@ -47,14 +47,18 @@ demo row to fill and submit its credentials:
 | --- | --- | --- |
 | Warga | `demo.warga@rongsokku.test` | `Demo12345!` |
 | Pengepul | `demo.pengepul@rongsokku.test` | `Demo12345!` |
+| Pengepul (Lapak Berkah) | `demo.pengepul2@rongsokku.test` | `Demo12345!` |
+| Pengepul (Mandiri Adiarsa) | `demo.pengepul3@rongsokku.test` | `Demo12345!` |
 | Admin | `demo.admin@rongsokku.test` | `Demo12345!` |
 
-Seeded sample activity is attached only to the demo warga and demo collector:
-address, collector prices, pickup requests, a completed transaction, approved
-and pending top-ups, and an open dispute. A separate pending collector account
-populates the admin verification queue. Newly registered collectors have their
-own collector ID and start with no top-ups or transactions, so they start with
-zero balance rather than inheriting demo data.
+The seed creates three verified demo collectors with different categories,
+distances, ratings, availability, and buying prices so warga can compare
+listings. Sample activity is attached only to the demo warga and primary demo
+collector: address, collector prices, pickup requests, a completed transaction,
+approved and pending top-ups, and an open dispute. The two additional demo
+collectors and newly registered collectors have their own collector IDs and no
+top-ups or transactions, so their starting balance is zero. A separate pending
+collector account populates the admin verification queue.
 
 The demo accounts are for local coursework/testing only. To make a separate
 administrator account, register it first and then grant it the admin role in
@@ -103,6 +107,13 @@ PUT    /api.php?resource=materials&id=1
 DELETE /api.php?resource=materials&id=1
 POST   /api.php?resource=auth&action=login
 ```
+
+For an admin decision on a dispute whose pickup request is still `ditimbang`,
+the `PUT disputes&id=...` body may include `resolved_total` with the amount
+selected by the admin and `resolve_dispute: true`. The API updates that
+request total and closes the dispute atomically. Resolved requests are not
+financially rewritten; the decision is recorded without changing completed
+transaction, commission, or collector balance history.
 
 Registration creates an account; log in with the resulting email and password.
 Collector accounts are created with `pending` status and must be approved by an

@@ -155,6 +155,12 @@ VALUES
   ('Admin RongsokKu (Demo)', 'demo.admin@rongsokku.test', '081234567892',
    'admin', 'active',
    '$2y$12$XhOg2DmUOLr6DQbt5yGfEeRz0068pK0O73f16Je69R5v3AsSc.Tzm'),
+  ('Rina Pratiwi (Demo)', 'demo.pengepul2@rongsokku.test', '081234567894',
+   'pengepul', 'active',
+   '$2y$12$XhOg2DmUOLr6DQbt5yGfEeRz0068pK0O73f16Je69R5v3AsSc.Tzm'),
+  ('Dedi Kurniawan (Demo)', 'demo.pengepul3@rongsokku.test', '081234567895',
+   'pengepul', 'active',
+   '$2y$12$XhOg2DmUOLr6DQbt5yGfEeRz0068pK0O73f16Je69R5v3AsSc.Tzm'),
   ('Calon Pengepul (Demo)', 'demo.verifikasi@rongsokku.test', '081234567893',
    'pengepul', 'pending',
    '$2y$12$XhOg2DmUOLr6DQbt5yGfEeRz0068pK0O73f16Je69R5v3AsSc.Tzm');
@@ -164,6 +170,12 @@ SET @demo_warga_id = (
 );
 SET @demo_pengepul_user_id = (
   SELECT id FROM users WHERE email = 'demo.pengepul@rongsokku.test' LIMIT 1
+);
+SET @demo_pengepul_2_user_id = (
+  SELECT id FROM users WHERE email = 'demo.pengepul2@rongsokku.test' LIMIT 1
+);
+SET @demo_pengepul_3_user_id = (
+  SELECT id FROM users WHERE email = 'demo.pengepul3@rongsokku.test' LIMIT 1
 );
 SET @demo_verifikasi_user_id = (
   SELECT id FROM users WHERE email = 'demo.verifikasi@rongsokku.test' LIMIT 1
@@ -178,6 +190,13 @@ VALUES
   (@demo_pengepul_user_id, 'Lapak Hijau Karawang (Demo)', 'Budi Santoso',
    '081234567891', 'Jl. Tuparev No. 18', 'Karawang Barat', '07.00', '17.00',
    JSON_ARRAY('Kertas', 'Plastik', 'Logam', 'Kaca'), 1.20, 4.90, 12, 1, 1, ''),
+  (@demo_pengepul_2_user_id, 'Lapak Berkah Karawang (Demo)', 'Rina Pratiwi',
+   '081234567894', 'Jl. Johar No. 32', 'Karawang Timur', '08.00', '17.00',
+   JSON_ARRAY('Kertas', 'Plastik', 'Elektronik'), 2.80, 4.70, 26, 1, 1, ''),
+  (@demo_pengepul_3_user_id, 'Pengepul Mandiri Adiarsa (Demo)',
+   'Dedi Kurniawan', '081234567895', 'Jl. Surotokunto No. 11',
+   'Karawang Timur', '07.30', '16.30',
+   JSON_ARRAY('Plastik', 'Logam', 'Kaca'), 4.10, 4.80, 8, 0, 1, ''),
   (@demo_verifikasi_user_id, 'Lapak Menunggu Verifikasi (Demo)',
    'Calon Pengepul', '081234567893', 'Jl. Adiarsa No. 5',
    'Karawang Barat', '08.00', '16.00', JSON_ARRAY('Kertas', 'Plastik'),
@@ -185,6 +204,12 @@ VALUES
 
 SET @demo_collector_id = (
   SELECT id FROM collectors WHERE user_id = @demo_pengepul_user_id LIMIT 1
+);
+SET @demo_collector_2_id = (
+  SELECT id FROM collectors WHERE user_id = @demo_pengepul_2_user_id LIMIT 1
+);
+SET @demo_collector_3_id = (
+  SELECT id FROM collectors WHERE user_id = @demo_pengepul_3_user_id LIMIT 1
 );
 SET @demo_cardboard_id = (
   SELECT MIN(id) FROM materials WHERE name = 'Kardus'
@@ -219,6 +244,34 @@ SELECT @demo_collector_id, material.id,
          WHEN 'Besi' THEN 5500
          WHEN 'Aluminium' THEN 12500
          WHEN 'Botol Kaca' THEN 550
+       END
+FROM materials AS material;
+
+INSERT IGNORE INTO collector_prices (collector_id, material_id, price)
+SELECT @demo_collector_2_id, material.id,
+       CASE material.name
+         WHEN 'Kardus' THEN 2400
+         WHEN 'Koran' THEN 2900
+         WHEN 'HVS / Buku' THEN 3300
+         WHEN 'Botol PET' THEN 4500
+         WHEN 'Plastik Keras' THEN 3000
+         WHEN 'Besi' THEN 5200
+         WHEN 'Aluminium' THEN 13000
+         WHEN 'Botol Kaca' THEN 600
+       END
+FROM materials AS material;
+
+INSERT IGNORE INTO collector_prices (collector_id, material_id, price)
+SELECT @demo_collector_3_id, material.id,
+       CASE material.name
+         WHEN 'Kardus' THEN 2000
+         WHEN 'Koran' THEN 2300
+         WHEN 'HVS / Buku' THEN 2800
+         WHEN 'Botol PET' THEN 4800
+         WHEN 'Plastik Keras' THEN 3100
+         WHEN 'Besi' THEN 5800
+         WHEN 'Aluminium' THEN 13500
+         WHEN 'Botol Kaca' THEN 650
        END
 FROM materials AS material;
 

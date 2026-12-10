@@ -5,6 +5,8 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
+import '../../models/sengketa_model.dart';
+import '../../widgets/sengketa_status_info.dart';
 import 'shell.dart';
 
 class PengepulMasuk extends StatefulWidget {
@@ -17,6 +19,7 @@ class PengepulMasuk extends StatefulWidget {
 class _PengepulMasukState extends State<PengepulMasuk> {
   int _tab = 0;
   List<TransaksiModel> _requests = [];
+  Map<int, SengketaModel> _disputes = {};
   bool _loading = true;
 
   static const _tabNames = ['Baru', 'Jadwal', 'Jemput', 'Riwayat'];
@@ -41,9 +44,30 @@ class _PengepulMasukState extends State<PengepulMasuk> {
       }
       final requests = await DatabaseService.instance.getTransaksi(
           filters: {'collector_id': '${collectors.first.id}'});
+      final disputedRequests = requests
+          .where(
+            (request) =>
+                request.id != null &&
+                (request.status == 'ditimbang' || request.status == 'selesai'),
+          )
+          .toList();
+      final disputeLists = await Future.wait(
+        disputedRequests.map(
+          (request) =>
+              DatabaseService.instance.getSengketaForRequest(request.id!),
+        ),
+      );
+      final disputes = <int, SengketaModel>{};
+      for (var index = 0; index < disputedRequests.length; index++) {
+        final rows = disputeLists[index];
+        if (rows.isNotEmpty) {
+          disputes[disputedRequests[index].id!] = rows.first;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _requests = requests;
+        _disputes = disputes;
         _loading = false;
       });
     } catch (error) {
@@ -74,6 +98,11 @@ class _PengepulMasukState extends State<PengepulMasuk> {
 
   int _countFor(int tab) => _requestsFor(tab).length;
 
+  Future<void> _bukaPermintaan(TransaksiModel request) async {
+    await Navigator.pushNamed(context, R.timbang, arguments: request);
+    if (mounted) await _muat();
+  }
+
   (String, Tone) _status(String status) => switch (status) {
         'menunggu' => ('Menunggu Respons', Tone.orange),
         'dijadwalkan' => ('Dijadwalkan', Tone.sky),
@@ -97,9 +126,11 @@ class _PengepulMasukState extends State<PengepulMasuk> {
     return Scaffold(
       appBar: panelBar('Permintaan Masuk', 'Kelola penjemputan'),
       bottomNavigationBar: pengepulNav(context, 1),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: _muat,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
@@ -182,18 +213,28 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                       (double.tryParse(item['weight_kg']?.toString() ?? '') ??
                           0),
                 );
-                return RequestCard(
-                  code: request.code,
-                  status: status,
-                  tone: tone,
-                  title: request.userName,
-                  schedule:
-                      '${_tanggal(request.pickupDate)} · ${request.timeSlot}',
-                  summary:
-                      '${request.items.length} jenis · ±${weight.toStringAsFixed(1)} kg',
-                  amount: '± ${rupiah(request.estimatedTotal)}',
-                  onTap: () => Navigator.pushNamed(context, R.timbang,
-                      arguments: request),
+                final dispute = request.id == null
+                    ? null
+                    : _disputes[request.id];
+                return Column(
+                  children: [
+                    RequestCard(
+                      code: request.code,
+                      status: status,
+                      tone: tone,
+                      title: request.userName,
+                      schedule:
+                          '${_tanggal(request.pickupDate)} · ${request.timeSlot}',
+                      summary:
+                          '${request.items.length} jenis · ±${weight.toStringAsFixed(1)} kg',
+                      amount: '± ${rupiah(request.estimatedTotal)}',
+                      onTap: () => _bukaPermintaan(request),
+                    ),
+                    if (dispute != null) ...[
+                      const SizedBox(height: 8),
+                      SengketaStatusInfo(sengketa: dispute),
+                    ],
+                  ],
                 );
               }),
               const SizedBox(height: 12),
@@ -204,7 +245,8 @@ class _PengepulMasukState extends State<PengepulMasuk> {
             bg: AppColors.sky50,
             fg: AppColors.sky700,
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

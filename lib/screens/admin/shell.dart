@@ -12,7 +12,11 @@ const _items = [
 ];
 
 /// Bottom nav untuk area Admin.
-Widget adminNav(BuildContext context, int current) {
+Widget adminNav(
+  BuildContext context,
+  int current, {
+  VoidCallback? onSengketaReturned,
+}) {
   return AppBottomNav(
     items: _items,
     current: current,
@@ -25,7 +29,9 @@ Widget adminNav(BuildContext context, int current) {
         case 2:
           goTab(context, R.topup, R.adDash);
         case 3:
-          Navigator.pushNamed(context, R.sengketa);
+          Navigator.pushNamed(context, R.sengketa).then((_) {
+            if (context.mounted) onSengketaReturned?.call();
+          });
         case 4:
           goTab(context, R.adMenu, R.adDash);
       }

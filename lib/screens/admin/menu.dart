@@ -46,6 +46,11 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
     }
   }
 
+  Future<void> _bukaSengketa() async {
+    await Navigator.pushNamed(context, R.sengketa);
+    if (mounted) await _muatCounts();
+  }
+
   Future<void> _keluar(BuildContext context) async {
     final ok = await confirmDialog(
       context,
@@ -64,7 +69,11 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
     final user = DatabaseService.instance.currentUser;
     return Scaffold(
       appBar: panelBar('Lainnya', 'Pengelolaan platform', notif: false),
-      bottomNavigationBar: adminNav(context, 4),
+      bottomNavigationBar: adminNav(
+        context,
+        4,
+        onSengketaReturned: _muatCounts,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -139,7 +148,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                   icon: LucideIcons.triangleAlert,
                   title: 'Sengketa',
                   subtitle: '$_openDisputes sengketa terbuka',
-                  onTap: () => Navigator.pushNamed(context, R.sengketa),
+                  onTap: _bukaSengketa,
                 ),
               ],
             ),
