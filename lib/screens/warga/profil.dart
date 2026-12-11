@@ -807,6 +807,7 @@ class _AlamatFormScreenState extends State<AlamatFormScreen> {
     Navigator.pop(
       context,
       AlamatData(
+        id: _edit?.id,
         label: _labels[_label],
         detail: _detail.text.trim(),
         kelurahan: _kel.text.trim(),
