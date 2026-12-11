@@ -37,13 +37,15 @@ class _PengepulMasukState extends State<PengepulMasuk> {
       return;
     }
     try {
-      final collectors = await DatabaseService.instance
-          .getPengepul(filters: {'user_id': '$userId'});
+      final collectors = await DatabaseService.instance.getPengepul(
+        filters: {'user_id': '$userId'},
+      );
       if (collectors.isEmpty || collectors.first.id == null) {
         throw const DatabaseException('Profil pengepul belum tersedia.');
       }
       final requests = await DatabaseService.instance.getTransaksi(
-          filters: {'collector_id': '${collectors.first.id}'});
+        filters: {'collector_id': '${collectors.first.id}'},
+      );
       final disputedRequests = requests
           .where(
             (request) =>
@@ -89,10 +91,11 @@ class _PengepulMasukState extends State<PengepulMasuk> {
       _ => null,
     };
     return _requests
-        .where((request) =>
-            status == null
-                ? request.status == 'selesai' || request.status == 'dibatalkan'
-                : request.status == status)
+        .where(
+          (request) => status == null
+              ? request.status == 'selesai' || request.status == 'dibatalkan'
+              : request.status == status,
+        )
         .toList();
   }
 
@@ -104,19 +107,29 @@ class _PengepulMasukState extends State<PengepulMasuk> {
   }
 
   (String, Tone) _status(String status) => switch (status) {
-        'menunggu' => ('Menunggu Respons', Tone.orange),
-        'dijadwalkan' => ('Dijadwalkan', Tone.sky),
-        'ditimbang' => ('Menunggu Konfirmasi', Tone.violet),
-        'dibatalkan' => ('Dibatalkan', Tone.slate),
-        _ => ('Selesai', Tone.merk),
-      };
+    'menunggu' => ('Menunggu Respons', Tone.orange),
+    'dijadwalkan' => ('Dijadwalkan', Tone.sky),
+    'ditimbang' => ('Menunggu Konfirmasi', Tone.violet),
+    'dibatalkan' => ('Dibatalkan', Tone.slate),
+    _ => ('Selesai', Tone.merk),
+  };
 
   String _tanggal(String value) {
     final date = DateTime.tryParse(value);
     if (date == null) return value;
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${date.day} ${months[date.month - 1]}';
   }
@@ -131,120 +144,136 @@ class _PengepulMasukState extends State<PengepulMasuk> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
                 color: AppColors.slate100,
-                borderRadius: BorderRadius.circular(12)),
-            child: Row(
-              children: [
-                for (int i = 0; i < _tabNames.length; i++)
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _tab = i),
-                      child: Container(
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: i == _tab ? AppColors.putih : Colors.transparent,
-                          borderRadius: BorderRadius.circular(9),
-                          boxShadow: i == _tab
-                              ? const [
-                                  BoxShadow(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  for (int i = 0; i < _tabNames.length; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _tab = i),
+                        child: Container(
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: i == _tab
+                                ? AppColors.putih
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: i == _tab
+                                ? const [
+                                    BoxShadow(
                                       color: Color(0x140F172A),
                                       blurRadius: 3,
-                                      offset: Offset(0, 1))
-                                ]
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(_tabNames[i],
+                                      offset: Offset(0, 1),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                _tabNames[i],
                                 style: T.label.copyWith(
-                                    color: i == _tab
-                                        ? AppColors.slate900
-                                        : AppColors.slate500)),
-                            if (_countFor(i) > 0) ...[
-                              const SizedBox(width: 5),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(
                                   color: i == _tab
-                                      ? AppColors.merk600
-                                      : AppColors.slate200,
-                                  borderRadius: BorderRadius.circular(999),
+                                      ? AppColors.slate900
+                                      : AppColors.slate500,
                                 ),
-                                child: Text('${_countFor(i)}',
-                                    style: T.xs.copyWith(
-                                        color: i == _tab
-                                            ? AppColors.putih
-                                            : AppColors.slate600)),
                               ),
+                              if (_countFor(i) > 0) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: i == _tab
+                                        ? AppColors.merk600
+                                        : AppColors.slate200,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${_countFor(i)}',
+                                    style: T.xs.copyWith(
+                                      color: i == _tab
+                                          ? AppColors.putih
+                                          : AppColors.slate600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_shown.isEmpty)
-            const EmptyState(
-              icon: LucideIcons.inbox,
-              title: 'Tidak ada permintaan',
-              subtitle: 'Permintaan dengan status ini akan muncul di sini.',
-            )
-          else
-            for (final request in _shown) ...[
-              Builder(builder: (context) {
-                final (status, tone) = _status(request.status);
-                final weight = request.items.fold<double>(
-                  0,
-                  (sum, item) =>
-                      sum +
-                      (double.tryParse(item['weight_kg']?.toString() ?? '') ??
-                          0),
-                );
-                final dispute = request.id == null
-                    ? null
-                    : _disputes[request.id];
-                return Column(
-                  children: [
-                    RequestCard(
-                      code: request.code,
-                      status: status,
-                      tone: tone,
-                      title: request.userName,
-                      schedule:
-                          '${_tanggal(request.pickupDate)} · ${request.timeSlot}',
-                      summary:
-                          '${request.items.length} jenis · ±${weight.toStringAsFixed(1)} kg',
-                      amount: '± ${rupiah(request.estimatedTotal)}',
-                      onTap: () => _bukaPermintaan(request),
-                    ),
-                    if (dispute != null) ...[
-                      const SizedBox(height: 8),
-                      SengketaStatusInfo(sengketa: dispute),
-                    ],
-                  ],
-                );
-              }),
-              const SizedBox(height: 12),
-            ],
-          const InfoBox(
-            icon: LucideIcons.clock,
-            text: 'Respons dalam 24 jam menjaga skor tingkat penerimaanmu.',
-            bg: AppColors.sky50,
-            fg: AppColors.sky700,
-          ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_shown.isEmpty)
+              const EmptyState(
+                icon: LucideIcons.inbox,
+                title: 'Tidak ada permintaan',
+                subtitle: 'Permintaan dengan status ini akan muncul di sini.',
+              )
+            else
+              for (final request in _shown) ...[
+                Builder(
+                  builder: (context) {
+                    final (status, tone) = _status(request.status);
+                    final weight = request.items.fold<double>(
+                      0,
+                      (sum, item) =>
+                          sum +
+                          (double.tryParse(
+                                item['weight_kg']?.toString() ?? '',
+                              ) ??
+                              0),
+                    );
+                    final dispute = request.id == null
+                        ? null
+                        : _disputes[request.id];
+                    return Column(
+                      children: [
+                        RequestCard(
+                          code: request.code,
+                          status: status,
+                          tone: tone,
+                          title: request.userName,
+                          schedule:
+                              '${_tanggal(request.pickupDate)} · ${request.timeSlot}',
+                          summary:
+                              '${request.items.length} jenis · ±${weight.toStringAsFixed(1)} kg',
+                          amount: '± ${rupiah(request.estimatedTotal)}',
+                          onTap: () => _bukaPermintaan(request),
+                        ),
+                        if (dispute != null) ...[
+                          const SizedBox(height: 8),
+                          SengketaStatusInfo(sengketa: dispute),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+            const InfoBox(
+              icon: LucideIcons.clock,
+              text: 'Respons dalam 24 jam menjaga skor tingkat penerimaanmu.',
+              bg: AppColors.sky50,
+              fg: AppColors.sky700,
+            ),
           ],
         ),
       ),

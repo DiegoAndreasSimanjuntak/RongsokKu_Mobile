@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../../models/pengepul_model.dart';
 import '../../models/user_model.dart';
 import '../../services/database_service.dart';
 
@@ -22,6 +25,8 @@ class _DaftarScreenState extends State<DaftarScreen> {
   final _wa = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  File? _ktpImage;
+  File? _shopImage;
   bool _saving = false;
 
   @override
@@ -35,6 +40,36 @@ class _DaftarScreenState extends State<DaftarScreen> {
     super.dispose();
   }
 
+  Future<void> _pilihFoto({required bool ktp}) async {
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      if (selected == null || !mounted) return;
+      final file = File(selected.path);
+      final fileSize = await file.length();
+      if (!mounted) return;
+      if (fileSize > 5 * 1024 * 1024) {
+        toast(context, 'Ukuran foto maksimal 5 MB');
+        return;
+      }
+      setState(() {
+        if (ktp) {
+          _ktpImage = file;
+        } else {
+          _shopImage = file;
+        }
+      });
+    } on PlatformException catch (error) {
+      if (mounted) toast(context, 'Gagal memilih foto: ${error.message}');
+    } on FileSystemException catch (error) {
+      if (mounted) toast(context, 'Gagal membaca foto: ${error.message}');
+    }
+  }
+
   Future<void> _daftar() async {
     if (_nama.text.trim().isEmpty ||
         _wa.text.trim().isEmpty ||
@@ -43,44 +78,50 @@ class _DaftarScreenState extends State<DaftarScreen> {
         (_peran == 1 &&
             (_namaLapak.text.trim().isEmpty ||
                 _alamatLapak.text.trim().isEmpty))) {
-      toast(context, 'Lengkapi semua data wajib; kata sandi minimal 8 karakter');
+      toast(
+        context,
+        'Lengkapi semua data wajib; kata sandi minimal 8 karakter',
+      );
+      return;
+    }
+    if (_peran == 1 && (_ktpImage == null || _shopImage == null)) {
+      toast(context, 'Unggah foto KTP dan foto lapak untuk verifikasi');
       return;
     }
 
     setState(() => _saving = true);
     try {
       final service = DatabaseService.instance;
-      final user = await service.createUser(
-        UserModel(
-          name: _nama.text.trim(),
-          email: _email.text.trim(),
-          phone: _wa.text.trim(),
-          role: _peran == 0 ? 'warga' : 'pengepul',
-          status: _peran == 0 ? 'active' : 'pending',
-        ),
-        password: _password.text,
-      );
+      final user = _peran == 1
+          ? await service.registerCollector(
+              name: _nama.text.trim(),
+              email: _email.text.trim(),
+              phone: _wa.text.trim(),
+              password: _password.text,
+              shopName: _namaLapak.text.trim(),
+              shopAddress: _alamatLapak.text.trim(),
+              district: 'Karawang Barat',
+              ktpImage: _ktpImage!,
+              shopImage: _shopImage!,
+            )
+          : await service.createUser(
+              UserModel(
+                name: _nama.text.trim(),
+                email: _email.text.trim(),
+                phone: _wa.text.trim(),
+                role: 'warga',
+                status: 'active',
+              ),
+              password: _password.text,
+            );
       service.currentUser = user;
-      if (_peran == 1) {
-        await service.createPengepul(PengepulModel(
-          userId: user.id!,
-          name: _namaLapak.text.trim(),
-          owner: _nama.text.trim(),
-          phone: _wa.text.trim(),
-          address: _alamatLapak.text.trim(),
-          district: 'Karawang Barat',
-          openTime: '07.00',
-          closeTime: '17.00',
-          acceptedCategories: const [],
-          isOpen: true,
-        ));
-      }
       if (!mounted) return;
       toast(
-          context,
-          _peran == 0
-              ? 'Akun warga berhasil dibuat'
-              : 'Lapak terdaftar · menunggu verifikasi admin');
+        context,
+        _peran == 0
+            ? 'Akun warga berhasil dibuat'
+            : 'Lapak terdaftar · menunggu verifikasi admin',
+      );
       Navigator.pushNamed(context, _peran == 0 ? R.wDash : R.pDash);
     } catch (error) {
       if (mounted) toast(context, 'Gagal membuat akun: $error');
@@ -130,15 +171,31 @@ class _DaftarScreenState extends State<DaftarScreen> {
             const FieldLabel('Nama Lapak'),
             const SizedBox(height: 8),
             AppTextField(
-                hint: 'Contoh: Lapak Hijau Karawang',
-                controller: _namaLapak),
+              hint: 'Contoh: Lapak Hijau Karawang',
+              controller: _namaLapak,
+            ),
             const SizedBox(height: 18),
             const FieldLabel('Alamat Lapak'),
             const SizedBox(height: 8),
             AppTextField(
-                hint: 'Nama jalan & nomor',
-                maxLines: 2,
-                controller: _alamatLapak),
+              hint: 'Nama jalan & nomor',
+              maxLines: 2,
+              controller: _alamatLapak,
+            ),
+            const SizedBox(height: 18),
+            _RegistrationImageField(
+              title: 'Foto KTP pemilik',
+              subtitle: 'Wajib untuk verifikasi · maks. 5 MB',
+              image: _ktpImage,
+              onTap: () => _pilihFoto(ktp: true),
+            ),
+            const SizedBox(height: 12),
+            _RegistrationImageField(
+              title: 'Foto lapak',
+              subtitle: 'Tampilkan kondisi lapak · maks. 5 MB',
+              image: _shopImage,
+              onTap: () => _pilihFoto(ktp: false),
+            ),
           ],
           const SizedBox(height: 18),
           const FieldLabel('Nomor WhatsApp'),
@@ -148,34 +205,33 @@ class _DaftarScreenState extends State<DaftarScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: const [
-              Expanded(
-                child: _LabeledField('Kecamatan', 'Karawang Barat'),
-              ),
+              Expanded(child: _LabeledField('Kecamatan', 'Karawang Barat')),
               SizedBox(width: 12),
-              Expanded(
-                child: _LabeledField('Kelurahan', 'Adiarsa Timur'),
-              ),
+              Expanded(child: _LabeledField('Kelurahan', 'Adiarsa Timur')),
             ],
           ),
           const SizedBox(height: 18),
           const FieldLabel('Alamat Email'),
           const SizedBox(height: 8),
           AppTextField(
-              hint: 'nama@email.com',
-              controller: _email,
-              keyboardType: TextInputType.emailAddress),
+            hint: 'nama@email.com',
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+          ),
           const SizedBox(height: 18),
           const FieldLabel('Kata Sandi'),
           const SizedBox(height: 8),
           AppTextField(
-              hint: 'Minimal 8 karakter',
-              obscure: true,
-              controller: _password),
+            hint: 'Minimal 8 karakter',
+            obscure: true,
+            controller: _password,
+          ),
           if (_peran == 1) ...[
             const SizedBox(height: 16),
             const InfoBox(
               icon: LucideIcons.shieldCheck,
-              text: 'Lapak baru akan diverifikasi admin (KTP & foto lapak) '
+              text:
+                  'Lapak baru akan diverifikasi admin (KTP & foto lapak) '
                   'sebelum tampil di pencarian warga.',
               bg: AppColors.sky50,
               fg: AppColors.sky700,
@@ -199,14 +255,18 @@ class _DaftarScreenState extends State<DaftarScreen> {
                 child: Text.rich(
                   TextSpan(
                     style: const TextStyle(
-                        color: AppColors.inkMuted, fontSize: 14),
+                      color: AppColors.inkMuted,
+                      fontSize: 14,
+                    ),
                     children: const [
                       TextSpan(text: 'Sudah punya akun? '),
                       TextSpan(
-                          text: 'Masuk',
-                          style: TextStyle(
-                              color: AppColors.emerald,
-                              fontWeight: FontWeight.w700)),
+                        text: 'Masuk',
+                        style: TextStyle(
+                          color: AppColors.emerald,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -217,6 +277,90 @@ class _DaftarScreenState extends State<DaftarScreen> {
       ),
     );
   }
+}
+
+class _RegistrationImageField extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final File? image;
+  final VoidCallback onTap;
+
+  const _RegistrationImageField({
+    required this.title,
+    required this.subtitle,
+    required this.image,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(14),
+    child: Container(
+      height: 110,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.slate50,
+        border: Border.all(color: AppColors.slate200),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: image == null
+          ? Row(
+              children: [
+                const SizedBox(width: 14),
+                const Icon(
+                  LucideIcons.imagePlus,
+                  size: 25,
+                  color: AppColors.slate500,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: T.bodyBold),
+                      Text(subtitle, style: T.xs),
+                      const Text('Ketuk untuk memilih foto'),
+                    ],
+                  ),
+                ),
+                const Icon(LucideIcons.chevronRight),
+                const SizedBox(width: 10),
+              ],
+            )
+          : Row(
+              children: [
+                const SizedBox(width: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.file(
+                    image!,
+                    width: 90,
+                    height: 90,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: T.bodyBold),
+                      const Text('Foto siap diunggah'),
+                      Text(
+                        'Ketuk untuk mengganti',
+                        style: T.xs.copyWith(color: AppColors.merk700),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+            ),
+    ),
+  );
 }
 
 class _RoleCard extends StatelessWidget {
@@ -260,24 +404,35 @@ class _RoleCard extends StatelessWidget {
                     color: selected ? AppColors.emerald : AppColors.bg,
                     borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon,
-                      size: 20,
-                      color: selected ? Colors.white : AppColors.inkMuted),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: selected ? Colors.white : AppColors.inkMuted,
+                  ),
                 ),
                 const Spacer(),
                 if (selected)
-                  const Icon(LucideIcons.circleCheck,
-                      color: AppColors.emerald, size: 20),
+                  const Icon(
+                    LucideIcons.circleCheck,
+                    color: AppColors.emerald,
+                    size: 20,
+                  ),
               ],
             ),
             const SizedBox(height: 12),
-            Text(title,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
             const SizedBox(height: 3),
-            Text(subtitle,
-                style: const TextStyle(
-                    color: AppColors.inkMuted, fontSize: 12, height: 1.3)),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                color: AppColors.inkMuted,
+                fontSize: 12,
+                height: 1.3,
+              ),
+            ),
           ],
         ),
       ),

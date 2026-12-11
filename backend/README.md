@@ -19,7 +19,11 @@ Flutter uses this PHP REST API; it must not connect to MySQL directly.
    browser. Flutter's Android-emulator default is
    `http://10.0.2.2/rongsokku_api/api.php`.
 
-The app only needs the `http` package (already declared in `pubspec.yaml`).
+The app uses the `http` package for API requests and `image_picker` to select
+photos (both declared in `pubspec.yaml`). Collector registration requires KTP
+and shop photos; users can also upload a profile photo, warga can attach an
+optional pickup photo, and collectors can update their shop photo. Top-up
+requests require a transfer-proof photo.
 The API base URL is read from `API_BASE_URL` in `DatabaseService`; no Firebase
 or SQLite initialization is needed in `main.dart`.
 
@@ -75,12 +79,23 @@ names, demo emails, request codes, top-up codes, and dispute codes. It does not
 delete existing users or transactions.
 
 Register collector accounts through the app; they remain pending until an
-admin verifies them. Local top-up requests save their amount and sender, but
-the current app does not upload transfer-proof images, so verify transfers
-outside the app before approving them.
+admin verifies them. The verification screen displays the uploaded KTP and
+shop photos; tap either photo to enlarge it. Admin access and owner access use
+a 12-hour PHP session token. Private images are stored outside the web root in
+`C:\laragon\rongsokku_private` by default, so KTP photos are not directly
+publicly addressable. Set `RONGSOKKU_PRIVATE_STORAGE` to choose another
+absolute storage path. Apache must be able to write to that directory.
+
+Uploads accept JPG, PNG, or WebP images up to 5 MB. The API adds the required
+image-path columns to an existing database automatically; importing the
+database again is not needed. If uploads fail due to PHP limits, set
+`upload_max_filesize` to at least `6M` and `post_max_size` to at least `7M` in
+`php.ini`, then restart Apache in Laragon.
 
 When a warga confirms a weighing result, the app updates the pickup request and
 creates a corresponding `transactions` row with the final totals and commission.
+Collectors need an available deposit balance of at least Rp 50.000 to accept a
+pickup request; the API checks this balance during the status change.
 
 ## Resources
 
@@ -88,14 +103,14 @@ All responses use `{"success": true, "data": ...}`. CRUD requests use JSON:
 
 | Resource | Fields stored |
 | --- | --- |
-| `users` | `name`, `email`, `phone`, `role`, `status`, `password` (hashed server-side) |
+| `users` | `name`, `email`, `phone`, `role`, `status`, `password` (hashed server-side), profile image path |
 | `addresses` | `user_id`, `label`, `detail`, `kelurahan`, `kecamatan`, `patokan`, `is_primary` |
 | `materials` | `name`, `category`, `emoji`, `price_min`, `price_max`, `index_price` |
-| `collectors` | account/profile, opening hours, categories, rating and availability |
+| `collectors` | account/profile, opening hours, categories, rating, availability, private KTP/shop image paths |
 | `collector_prices` | `collector_id`, `material_id`, `price` |
-| `pickup_requests` | owner, collector, address snapshot, schedule, status, item snapshot and estimate |
+| `pickup_requests` | owner, collector, address snapshot, schedule, status, item snapshot, estimate and optional private photo path |
 | `transactions` | completed request, final weight/value, commission and detail snapshot |
-| `topups` | collector, amount, sender, status, note and proof image path |
+| `topups` | collector, amount, sender, status, note and private proof image path |
 | `disputes` | request, complaint, resolution, penalty and status |
 
 Examples:
@@ -116,5 +131,8 @@ financially rewritten; the decision is recorded without changing completed
 transaction, commission, or collector balance history.
 
 Registration creates an account; log in with the resulting email and password.
-Collector accounts are created with `pending` status and must be approved by an
-administrator before they can log in and appear in public search.
+Collector accounts are created with `pending` status. Pending and rejected
+collectors can log in to review their status or edit their profile, but
+transaction, pricing, and top-up features remain unavailable until an
+administrator approves the collector. Rejected accounts can see the admin's
+review note. Only approved collectors appear in public search.

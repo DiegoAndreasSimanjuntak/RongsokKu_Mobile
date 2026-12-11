@@ -17,34 +17,63 @@ class JenisData {
   int? id;
   String emoji, nama, kategori;
   int min, max, indeks;
-  JenisData(this.emoji, this.nama, this.kategori, this.min, this.max,
-      this.indeks, {this.id});
+  JenisData(
+    this.emoji,
+    this.nama,
+    this.kategori,
+    this.min,
+    this.max,
+    this.indeks, {
+    this.id,
+  });
   JenisData copy() =>
       JenisData(emoji, nama, kategori, min, max, indeks, id: id);
 
   factory JenisData.fromModel(BarangModel item) => JenisData(
-        item.emoji,
-        item.name,
-        item.category,
-        item.priceMin,
-        item.priceMax,
-        item.indexPrice,
-        id: item.id,
-      );
+    item.emoji,
+    item.name,
+    item.category,
+    item.priceMin,
+    item.priceMax,
+    item.indexPrice,
+    id: item.id,
+  );
 
   BarangModel toModel() => BarangModel(
-        id: id,
-        name: nama,
-        category: kategori,
-        emoji: emoji,
-        priceMin: min,
-        priceMax: max,
-        indexPrice: indeks,
-      );
+    id: id,
+    name: nama,
+    category: kategori,
+    emoji: emoji,
+    priceMin: min,
+    priceMax: max,
+    indexPrice: indeks,
+  );
 }
 
-const kategoriList = ['Kertas', 'Plastik', 'Logam', 'Kaca', 'Kain', 'Elektronik'];
-const ikonList = ['📄', '📰', '📚', '🧴', '🪣', '🔩', '🥫', '🪙', '🍾', '🧺', '🔌', '📺', '📦', '♻️'];
+const kategoriList = [
+  'Kertas',
+  'Plastik',
+  'Logam',
+  'Kaca',
+  'Kain',
+  'Elektronik',
+];
+const ikonList = [
+  '📄',
+  '📰',
+  '📚',
+  '🧴',
+  '🪣',
+  '🔩',
+  '🥫',
+  '🪙',
+  '🍾',
+  '🧺',
+  '🔌',
+  '📺',
+  '📦',
+  '♻️',
+];
 
 String _ribu(int v) => rupiah(v).replaceFirst('Rp ', '');
 
@@ -102,8 +131,11 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
   }
 
   Future<void> _edit(JenisData j) async {
-    final r = await Navigator.pushNamed(context, R.adHargaForm,
-        arguments: j.copy());
+    final r = await Navigator.pushNamed(
+      context,
+      R.adHargaForm,
+      arguments: j.copy(),
+    );
     if (!mounted) return;
     if (r == 'hapus') {
       await _hapus(j, confirmed: true);
@@ -118,10 +150,14 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
       return;
     }
     try {
-      final saved = await DatabaseService.instance
-          .updateBarang(current.id!, edited.toModel());
+      final saved = await DatabaseService.instance.updateBarang(
+        current.id!,
+        edited.toModel(),
+      );
       if (!mounted) return;
-      setState(() => _data[_data.indexOf(current)] = JenisData.fromModel(saved));
+      setState(
+        () => _data[_data.indexOf(current)] = JenisData.fromModel(saved),
+      );
       toast(context, '"${saved.name}" diperbarui');
     } catch (error) {
       if (mounted) toast(context, 'Gagal memperbarui jenis: $error');
@@ -130,10 +166,13 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
 
   Future<void> _hapus(JenisData j, {bool confirmed = false}) async {
     if (!confirmed) {
-      final ok = await confirmDialog(context,
-          title: 'Hapus "${j.nama}"?',
-          message: 'Jenis ini hilang dari Pusat Harga dan tidak bisa dipilih '
-              'warga maupun pengepul.');
+      final ok = await confirmDialog(
+        context,
+        title: 'Hapus "${j.nama}"?',
+        message:
+            'Jenis ini hilang dari Pusat Harga dan tidak bisa dipilih '
+            'warga maupun pengepul.',
+      );
       if (!ok || !mounted) return;
     }
     if (j.id == null) {
@@ -163,9 +202,11 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
     }
 
     return Scaffold(
-      appBar: subBar('Jenis & Harga Rongsok',
-          '${_data.length} jenis · master harga acuan',
-          trailing: RowAction(LucideIcons.plus, onTap: _tambah)),
+      appBar: subBar(
+        'Jenis & Harga Rongsok',
+        '${_data.length} jenis · master harga acuan',
+        trailing: RowAction(LucideIcons.plus, onTap: _tambah),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -188,9 +229,10 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
             )
           else if (groups.isEmpty)
             const EmptyState(
-                icon: LucideIcons.searchX,
-                title: 'Tidak ada jenis',
-                subtitle: 'Coba kata kunci lain atau tambah jenis baru.'),
+              icon: LucideIcons.searchX,
+              title: 'Tidak ada jenis',
+              subtitle: 'Coba kata kunci lain atau tambah jenis baru.',
+            ),
           for (final e in groups.entries) ...[
             AppCard(
               padding: EdgeInsets.zero,
@@ -221,20 +263,29 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
                                 children: [
                                   Text(j.nama, style: T.bodyBold),
                                   Text(
-                                      'Acuan Rp ${_ribu(j.min)}–${_ribu(j.max)}',
-                                      style: T.s),
-                                  Text('Indeks ${rupiah(j.indeks)}/kg',
-                                      style: T.s.copyWith(
-                                          color: AppColors.nilai700,
-                                          fontWeight: FontWeight.w600)),
+                                    'Acuan Rp ${_ribu(j.min)}–${_ribu(j.max)}',
+                                    style: T.s,
+                                  ),
+                                  Text(
+                                    'Indeks ${rupiah(j.indeks)}/kg',
+                                    style: T.s.copyWith(
+                                      color: AppColors.nilai700,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            RowAction(LucideIcons.pencil,
-                                onTap: () => _edit(j)),
+                            RowAction(
+                              LucideIcons.pencil,
+                              onTap: () => _edit(j),
+                            ),
                             const SizedBox(width: 6),
-                            RowAction(LucideIcons.trash2,
-                                danger: true, onTap: () => _hapus(j)),
+                            RowAction(
+                              LucideIcons.trash2,
+                              danger: true,
+                              onTap: () => _hapus(j),
+                            ),
                           ],
                         ),
                       ),
@@ -249,9 +300,10 @@ class _KelolaHargaScreenState extends State<KelolaHargaScreen> {
       ),
       bottomNavigationBar: BottomActions(
         child: PrimaryButton(
-            label: 'Tambah Jenis Rongsok',
-            icon: LucideIcons.plus,
-            onTap: _tambah),
+          label: 'Tambah Jenis Rongsok',
+          icon: LucideIcons.plus,
+          onTap: _tambah,
+        ),
       ),
     );
   }
@@ -285,8 +337,9 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
     final e = _edit;
     if (e != null) {
       _ikon = ikonList.indexOf(e.emoji).clamp(0, ikonList.length - 1);
-      _kategori =
-          kategoriList.indexOf(e.kategori).clamp(0, kategoriList.length - 1);
+      _kategori = kategoriList
+          .indexOf(e.kategori)
+          .clamp(0, kategoriList.length - 1);
       _nama.text = e.nama;
       _min.text = '${e.min}';
       _max.text = '${e.max}';
@@ -325,16 +378,26 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
       return;
     }
     Navigator.pop(
-        context,
-        JenisData(ikonList[_ikon], _nama.text.trim(), kategoriList[_kategori],
-            min, max, indeks));
+      context,
+      JenisData(
+        ikonList[_ikon],
+        _nama.text.trim(),
+        kategoriList[_kategori],
+        min,
+        max,
+        indeks,
+      ),
+    );
   }
 
   Future<void> _hapus() async {
-    final ok = await confirmDialog(context,
-        title: 'Hapus "${_edit!.nama}"?',
-        message: 'Jenis ini hilang dari Pusat Harga dan tidak bisa dipilih '
-            'lagi.');
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus "${_edit!.nama}"?',
+      message:
+          'Jenis ini hilang dari Pusat Harga dan tidak bisa dipilih '
+          'lagi.',
+    );
     if (ok && mounted) Navigator.pop(context, 'hapus');
   }
 
@@ -343,8 +406,10 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
     final edit = _edit != null;
     final indeks = _n(_indeks);
     return Scaffold(
-      appBar: subBar(edit ? 'Edit Jenis Rongsok' : 'Tambah Jenis Rongsok',
-          edit ? _edit!.nama : 'Master data harga acuan'),
+      appBar: subBar(
+        edit ? 'Edit Jenis Rongsok' : 'Tambah Jenis Rongsok',
+        edit ? _edit!.nama : 'Master data harga acuan',
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -365,24 +430,29 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
                       color: i == _ikon ? AppColors.merk50 : AppColors.putih,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color: i == _ikon
-                              ? AppColors.merk500
-                              : AppColors.slate200,
-                          width: i == _ikon ? 1.5 : 1),
+                        color: i == _ikon
+                            ? AppColors.merk500
+                            : AppColors.slate200,
+                        width: i == _ikon ? 1.5 : 1,
+                      ),
                     ),
-                    child: Text(ikonList[i],
-                        style: const TextStyle(fontSize: 20)),
+                    child: Text(
+                      ikonList[i],
+                      style: const TextStyle(fontSize: 20),
+                    ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 16),
           LabeledField(
-              'Nama jenis',
-              AppTextField(
-                  hint: 'Contoh: Kardus, Botol PET',
-                  controller: _nama,
-                  onChanged: (_) => setState(() {}))),
+            'Nama jenis',
+            AppTextField(
+              hint: 'Contoh: Kardus, Botol PET',
+              controller: _nama,
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
           const SizedBox(height: 16),
           const FieldLabel('Kategori'),
           const SizedBox(height: 8),
@@ -396,41 +466,48 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
             children: [
               Expanded(
                 child: LabeledField(
-                    'Harga acuan min',
-                    AppTextField(
-                        hint: '0',
-                        prefix: 'Rp ',
-                        suffix: '/kg',
-                        controller: _min,
-                        keyboardType: TextInputType.number)),
+                  'Harga acuan min',
+                  AppTextField(
+                    hint: '0',
+                    prefix: 'Rp ',
+                    suffix: '/kg',
+                    controller: _min,
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: LabeledField(
-                    'Harga acuan maks',
-                    AppTextField(
-                        hint: '0',
-                        prefix: 'Rp ',
-                        suffix: '/kg',
-                        controller: _max,
-                        keyboardType: TextInputType.number)),
+                  'Harga acuan maks',
+                  AppTextField(
+                    hint: '0',
+                    prefix: 'Rp ',
+                    suffix: '/kg',
+                    controller: _max,
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           LabeledField(
-              'Harga indeks (acuan utama)',
-              AppTextField(
-                  hint: '0',
-                  prefix: 'Rp ',
-                  suffix: '/kg',
-                  controller: _indeks,
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {}))),
+            'Harga indeks (acuan utama)',
+            AppTextField(
+              hint: '0',
+              prefix: 'Rp ',
+              suffix: '/kg',
+              controller: _indeks,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
           const SizedBox(height: 12),
           const InfoBox(
             icon: LucideIcons.info,
-            text: 'Harga indeks tampil di Pusat Harga dan jadi patokan '
+            text:
+                'Harga indeks tampil di Pusat Harga dan jadi patokan '
                 'skor kepatuhan harga tiap lapak.',
             bg: AppColors.sky50,
             fg: AppColors.sky700,
@@ -449,10 +526,11 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                          _nama.text.trim().isEmpty
-                              ? 'Nama jenis'
-                              : _nama.text.trim(),
-                          style: T.bodyBold),
+                        _nama.text.trim().isEmpty
+                            ? 'Nama jenis'
+                            : _nama.text.trim(),
+                        style: T.bodyBold,
+                      ),
                       Text(kategoriList[_kategori], style: T.s),
                     ],
                   ),
@@ -469,15 +547,19 @@ class _JenisFormScreenState extends State<JenisFormScreen> {
             if (edit) ...[
               Expanded(
                 child: OutlineButton(
-                    label: 'Hapus', color: AppColors.rose600, onTap: _hapus),
+                  label: 'Hapus',
+                  color: AppColors.rose600,
+                  onTap: _hapus,
+                ),
               ),
               const SizedBox(width: 10),
             ],
             Expanded(
               flex: 2,
               child: PrimaryButton(
-                  label: edit ? 'Simpan Perubahan' : 'Simpan Jenis',
-                  onTap: _simpan),
+                label: edit ? 'Simpan Perubahan' : 'Simpan Jenis',
+                onTap: _simpan,
+              ),
             ),
           ],
         ),

@@ -4,6 +4,7 @@ import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../widgets/private_photo_card.dart';
 
 class TimbangScreen extends StatefulWidget {
   const TimbangScreen({super.key});
@@ -46,18 +47,9 @@ class _TimbangScreenState extends State<TimbangScreen> {
       final requests = await DatabaseService.instance.getTransaksi(
         filters: {'collector_id': '$collectorId'},
       );
-      final approved = topups
-          .where((topup) => topup.status == 'disetujui')
-          .fold<int>(0, (sum, topup) => sum + topup.amount);
-      final commissions = requests
-          .where((item) => item.status == 'selesai')
-          .fold<int>(
-            0,
-            (sum, item) =>
-                sum +
-                (((item.finalTotal ?? item.estimatedTotal) * 0.05).round()),
-          );
-      if (mounted) setState(() => _saldo = approved - commissions);
+      if (mounted) {
+        setState(() => _saldo = calculateCollectorBalance(topups, requests));
+      }
     } catch (error) {
       if (mounted) toast(context, 'Gagal memuat saldo: $error');
     }
@@ -140,6 +132,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
       estimatedTotal: _total,
       finalWeight: totalWeight,
       finalTotal: _total,
+      photoImage: request.photoImage,
     );
     setState(() => _saving = true);
     try {
@@ -231,6 +224,14 @@ class _TimbangScreenState extends State<TimbangScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            if (request.photoImage.isNotEmpty && request.id != null) ...[
+              PrivatePhotoCard(
+                kind: 'pickup_photo',
+                id: request.id!,
+                title: 'Foto barang dari warga',
+              ),
+              const SizedBox(height: 12),
+            ],
             // Input hasil timbang
             AppCard(
               child: Column(

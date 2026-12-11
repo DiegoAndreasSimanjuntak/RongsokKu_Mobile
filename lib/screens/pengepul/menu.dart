@@ -89,6 +89,7 @@ class _PengepulMenuScreenState extends State<PengepulMenuScreen> {
       icon: LucideIcons.logOut,
     );
     if (ok && context.mounted) {
+      DatabaseService.instance.currentUser = null;
       Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
     }
   }
@@ -116,7 +117,15 @@ class _PengepulMenuScreenState extends State<PengepulMenuScreen> {
                           children: [
                             Text(name, style: T.m),
                             const SizedBox(height: 4),
-                            const VerifiedBadge(showText: true),
+                            StatusPill(
+                              _collector?.verificationLabel ??
+                                  'Status tidak tersedia',
+                              tone: _collector?.isVerified == true
+                                  ? Tone.merk
+                                  : _collector?.verificationRejected == true
+                                  ? Tone.rose
+                                  : Tone.orange,
+                            ),
                           ],
                         ),
                       ),
@@ -128,6 +137,26 @@ class _PengepulMenuScreenState extends State<PengepulMenuScreen> {
                     ],
                   ),
                 ),
+                if (_collector?.verificationRejected == true) ...[
+                  const SizedBox(height: 12),
+                  InfoBox(
+                    icon: LucideIcons.circleAlert,
+                    title: 'Pendaftaran ditolak',
+                    text: _collector!.reviewNote,
+                    bg: AppColors.rose50,
+                    fg: AppColors.rose700,
+                  ),
+                ] else if (_collector?.isVerified != true) ...[
+                  const SizedBox(height: 12),
+                  const InfoBox(
+                    icon: LucideIcons.info,
+                    title: 'Menunggu verifikasi admin',
+                    text:
+                        'Lapak dan fitur transaksi belum tersedia sampai admin menyetujui pendaftaran.',
+                    bg: AppColors.orange50,
+                    fg: AppColors.orange700,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 const SectionHeader('Kelola Lapak'),
                 const SizedBox(height: 12),
@@ -142,28 +171,30 @@ class _PengepulMenuScreenState extends State<PengepulMenuScreen> {
                         tag: 'CRUD',
                         onTap: () => Navigator.pushNamed(context, R.lapak),
                       ),
-                      const Sep(),
-                      MenuTile(
-                        icon: LucideIcons.tags,
-                        title: 'Harga Beli per kg',
-                        subtitle: 'Tambah, ubah, hapus harga beli',
-                        tag: 'CRUD',
-                        onTap: () => Navigator.pushNamed(context, R.lapak),
-                      ),
-                      const Sep(),
-                      MenuTile(
-                        icon: LucideIcons.wallet,
-                        title: 'Dompet & Saldo',
-                        subtitle: 'Saldo ${rupiah(_saldo)}',
-                        onTap: () => Navigator.pushNamed(context, R.dompet),
-                      ),
-                      const Sep(),
-                      MenuTile(
-                        icon: LucideIcons.chartLine,
-                        title: 'Pusat Harga',
-                        subtitle: 'Indeks harga pasar',
-                        onTap: () => Navigator.pushNamed(context, R.harga),
-                      ),
+                      if (_collector?.isVerified == true) ...[
+                        const Sep(),
+                        MenuTile(
+                          icon: LucideIcons.tags,
+                          title: 'Harga Beli per kg',
+                          subtitle: 'Tambah, ubah, hapus harga beli',
+                          tag: 'CRUD',
+                          onTap: () => Navigator.pushNamed(context, R.lapak),
+                        ),
+                        const Sep(),
+                        MenuTile(
+                          icon: LucideIcons.wallet,
+                          title: 'Dompet & Saldo',
+                          subtitle: 'Saldo ${rupiah(_saldo)}',
+                          onTap: () => Navigator.pushNamed(context, R.dompet),
+                        ),
+                        const Sep(),
+                        MenuTile(
+                          icon: LucideIcons.chartLine,
+                          title: 'Pusat Harga',
+                          subtitle: 'Indeks harga pasar',
+                          onTap: () => Navigator.pushNamed(context, R.harga),
+                        ),
+                      ],
                     ],
                   ),
                 ),

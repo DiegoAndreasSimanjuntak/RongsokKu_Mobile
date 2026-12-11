@@ -40,7 +40,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
       final results = await Future.wait([
         DatabaseService.instance.getTransaksi(),
         DatabaseService.instance.getUsers(filters: {'status': 'active'}),
-        DatabaseService.instance.getPengepul(filters: {'is_verified': '0'}),
+        DatabaseService.instance.getPengepul(
+          filters: {'is_verified': '0', 'review_note': ''},
+        ),
         DatabaseService.instance.getTopups(filters: {'status': 'menunggu'}),
         DatabaseService.instance.getSengketa(filters: {'status': 'menunggu'}),
         DatabaseService.instance.getBarang(),
@@ -80,11 +82,21 @@ class _AdminDashboardState extends State<AdminDashboard> {
     if (mounted) await _muat();
   }
 
+  Future<void> _bukaVerifikasi() async {
+    await Navigator.pushNamed(context, R.verif);
+    if (mounted) await _muat();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: panelBar('Dashboard Admin', 'Ringkasan platform'),
-      bottomNavigationBar: adminNav(context, 0, onSengketaReturned: _muat),
+      bottomNavigationBar: adminNav(
+        context,
+        0,
+        onVerificationReturned: _muat,
+        onSengketaReturned: _muat,
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -188,7 +200,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             ? 'Tidak ada pengepul menunggu'
                             : '${_pendingCollectors.length} pengepul menunggu',
                         count: _pendingCollectors.length,
-                        onTap: () => Navigator.pushNamed(context, R.verif),
+                        onTap: _bukaVerifikasi,
                       ),
                       const Sep(),
                       _Antrean(

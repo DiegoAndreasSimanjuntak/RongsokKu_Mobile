@@ -8,6 +8,8 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Rongsokku Mobile</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>RongsokKu memerlukan akses foto untuk dokumen verifikasi, profil, barang, dan bukti transfer.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

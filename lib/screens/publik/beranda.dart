@@ -74,7 +74,8 @@ class _BerandaContentState extends State<_BerandaContent> {
                             foregroundColor: AppColors.merk800,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             textStyle: T.label,
                           ),
                           child: const Text('Masuk'),
@@ -84,8 +85,10 @@ class _BerandaContentState extends State<_BerandaContent> {
                   ),
                   const SizedBox(height: 24),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.merk50,
                       borderRadius: BorderRadius.circular(999),
@@ -94,11 +97,16 @@ class _BerandaContentState extends State<_BerandaContent> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(LucideIcons.zap,
-                            size: 12, color: AppColors.merk700),
+                        const Icon(
+                          LucideIcons.zap,
+                          size: 12,
+                          color: AppColors.merk700,
+                        ),
                         const SizedBox(width: 6),
-                        Text('Harga diperbarui dari transaksi nyata',
-                            style: T.xs.copyWith(color: AppColors.merk800)),
+                        Text(
+                          'Harga diperbarui dari transaksi nyata',
+                          style: T.xs.copyWith(color: AppColors.merk800),
+                        ),
                       ],
                     ),
                   ),
@@ -106,17 +114,20 @@ class _BerandaContentState extends State<_BerandaContent> {
                   Text.rich(
                     TextSpan(
                       style: const TextStyle(
-                          fontSize: 32,
-                          height: 38 / 32,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.8),
+                        fontSize: 32,
+                        height: 38 / 32,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.8,
+                      ),
                       children: const [
                         TextSpan(
-                            text: 'Rongsok di rumah\n',
-                            style: TextStyle(color: AppColors.slate900)),
+                          text: 'Rongsok di rumah\n',
+                          style: TextStyle(color: AppColors.slate900),
+                        ),
                         TextSpan(
-                            text: 'punya harga.',
-                            style: TextStyle(color: AppColors.merk600)),
+                          text: 'punya harga.',
+                          style: TextStyle(color: AppColors.merk600),
+                        ),
                       ],
                     ),
                   ),
@@ -150,7 +161,8 @@ class _BerandaContentState extends State<_BerandaContent> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                          child: _Stat('12.480 kg', 'diselamatkan dari TPA')),
+                        child: _Stat('12.480 kg', 'diselamatkan dari TPA'),
+                      ),
                       SizedBox(width: 12),
                       Expanded(child: _Stat('420', 'transaksi selesai')),
                       SizedBox(width: 12),
@@ -168,12 +180,17 @@ class _BerandaContentState extends State<_BerandaContent> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('INDEKS RONGSOKKU',
-                                      style: T.xs.copyWith(
-                                          color: AppColors.merk700,
-                                          letterSpacing: 0.6)),
-                                  Text('Dari transaksi 30 hari terakhir',
-                                      style: T.s),
+                                  Text(
+                                    'INDEKS RONGSOKKU',
+                                    style: T.xs.copyWith(
+                                      color: AppColors.merk700,
+                                      letterSpacing: 0.6,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Dari transaksi 30 hari terakhir',
+                                    style: T.s,
+                                  ),
                                 ],
                               ),
                             ),
@@ -181,13 +198,15 @@ class _BerandaContentState extends State<_BerandaContent> {
                               width: 6,
                               height: 6,
                               decoration: const BoxDecoration(
-                                  color: AppColors.merk500,
-                                  shape: BoxShape.circle),
+                                color: AppColors.merk500,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                             const SizedBox(width: 6),
-                            Text('Aktif',
-                                style:
-                                    T.label.copyWith(color: AppColors.merk700)),
+                            Text(
+                              'Aktif',
+                              style: T.label.copyWith(color: AppColors.merk700),
+                            ),
                           ],
                         ),
                         if (_loading)

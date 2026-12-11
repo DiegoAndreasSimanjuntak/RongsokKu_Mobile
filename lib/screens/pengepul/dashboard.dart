@@ -17,6 +17,7 @@ class PengepulDashboard extends StatefulWidget {
 class _PengepulDashboardState extends State<PengepulDashboard> {
   String _namaLapak = 'Dashboard';
   List<TransaksiModel> _requests = [];
+  int _collectorId = 0;
   int _saldo = 0;
   int _omzet = 0;
   double _berat = 0;
@@ -60,20 +61,11 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
         (sum, request) =>
             sum + (request.finalWeight ?? request.estimatedWeight),
       );
-      final balance =
-          topups
-              .where((topup) => topup.status == 'disetujui')
-              .fold<int>(0, (sum, topup) => sum + topup.amount) -
-          completed.fold<int>(
-            0,
-            (sum, request) =>
-                sum +
-                (((request.finalTotal ?? request.estimatedTotal) * 0.05)
-                    .round()),
-          );
+      final balance = calculateCollectorBalance(topups, requests);
       if (!mounted) return;
       setState(() {
         _namaLapak = collector.name;
+        _collectorId = collector.id!;
         _requests = requests;
         _saldo = balance;
         _omzet = revenue;
@@ -108,8 +100,23 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
       items: request.items,
       estimatedWeight: request.estimatedWeight,
       estimatedTotal: request.estimatedTotal,
+      photoImage: request.photoImage,
     );
     try {
+      if (status == 'dijadwalkan') {
+        final balance = await DatabaseService.instance.getCollectorBalance(
+          _collectorId,
+        );
+        if (!mounted) return;
+        setState(() => _saldo = balance);
+        if (!collectorCanAcceptRequests(balance)) {
+          toast(
+            context,
+            'Saldo deposit minimal ${rupiah(minimumCollectorDeposit)} untuk menerima permintaan.',
+          );
+          return;
+        }
+      }
       final savedRequest = await DatabaseService.instance.updateTransaksi(
         request.id!,
         updated,
@@ -177,9 +184,15 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
                             ),
                           ),
                           Pill(
-                            'Aktif menerima',
-                            bg: AppColors.merk600,
-                            fg: AppColors.merk50,
+                            collectorCanAcceptRequests(_saldo)
+                                ? 'Aktif menerima'
+                                : 'Deposit kurang',
+                            bg: collectorCanAcceptRequests(_saldo)
+                                ? AppColors.merk600
+                                : AppColors.orange50,
+                            fg: collectorCanAcceptRequests(_saldo)
+                                ? AppColors.merk50
+                                : AppColors.orange700,
                             fontSize: 10,
                           ),
                         ],

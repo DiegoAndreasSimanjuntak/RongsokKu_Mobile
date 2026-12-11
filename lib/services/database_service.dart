@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -20,6 +21,29 @@ class DatabaseException implements Exception {
   String toString() => message;
 }
 
+const minimumCollectorDeposit = 50000;
+
+int calculateCollectorBalance(
+  List<TopupModel> topups,
+  List<TransaksiModel> requests,
+) {
+  final approvedTopups = topups
+      .where((topup) => topup.status == 'disetujui')
+      .fold<int>(0, (sum, topup) => sum + topup.amount);
+  final commissions = requests
+      .where((request) => request.status == 'selesai')
+      .fold<int>(
+        0,
+        (sum, request) =>
+            sum +
+            (((request.finalTotal ?? request.estimatedTotal) * 0.05).round()),
+      );
+  return approvedTopups - commissions;
+}
+
+bool collectorCanAcceptRequests(int balance) =>
+    balance >= minimumCollectorDeposit;
+
 class DatabaseService {
   DatabaseService._();
   static final DatabaseService instance = DatabaseService._();
@@ -36,6 +60,22 @@ class DatabaseService {
       _baseUrl,
     ).replace(queryParameters: {'resource': resource, ...query});
   }
+
+  Uri resolveUploadUri(String path) {
+    final uri = Uri.tryParse(path);
+    if (uri?.hasScheme == true) return uri!;
+    return Uri.parse(_baseUrl).resolve(path);
+  }
+
+  Uri privateMediaUri(String kind, int id) =>
+      _uri('private_media', query: {'kind': kind, 'id': '$id'});
+
+  Map<String, String> get privateMediaHeaders {
+    final token = currentUser?.sessionToken ?? '';
+    return token.isEmpty ? const {} : {'Authorization': 'Bearer $token'};
+  }
+
+  Map<String, String> get _uploadHeaders => privateMediaHeaders;
 
   Map<String, dynamic> _decode(http.Response response) {
     final dynamic decoded;
@@ -141,7 +181,10 @@ class DatabaseService {
   ) => _request(
     () => http.put(
       _uri(resource, query: {'id': '$id'}),
-      headers: const {'Content-Type': 'application/json; charset=utf-8'},
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        ...privateMediaHeaders,
+      },
       body: jsonEncode(data),
     ),
     parse,
@@ -178,8 +221,96 @@ class DatabaseService {
         ...user.toMap(),
         'password': password,
       }, UserModel.fromMap);
-  Future<UserModel> updateUser(int id, UserModel user) =>
-      _update('users', id, user.toMap(), UserModel.fromMap);
+
+  Future<UserModel> registerCollector({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String shopName,
+    required String shopAddress,
+    required String district,
+    required File ktpImage,
+    required File shopImage,
+  }) => _request(() async {
+    final request =
+        http.MultipartRequest(
+            'POST',
+            _uri('auth', query: {'action': 'register_collector'}),
+          )
+          ..headers.addAll(_uploadHeaders)
+          ..fields['payload'] = jsonEncode({
+            'name': name,
+            'email': email,
+            'phone': phone,
+            'password': password,
+            'shop_name': shopName,
+            'shop_address': shopAddress,
+            'district': district,
+            'accepted_categories': const <String>[],
+          })
+          ..files.addAll([
+            await http.MultipartFile.fromPath('ktp_image', ktpImage.path),
+            await http.MultipartFile.fromPath('shop_image', shopImage.path),
+          ]);
+    return http.Response.fromStream(await request.send());
+  }, UserModel.fromMap);
+
+  Future<String> uploadUserAvatar(int userId, File image) => _request(() async {
+    final request =
+        http.MultipartRequest(
+            'POST',
+            _uri('media', query: {'action': 'update_avatar', 'id': '$userId'}),
+          )
+          ..headers.addAll(_uploadHeaders)
+          ..files.add(await http.MultipartFile.fromPath('image', image.path));
+    return http.Response.fromStream(await request.send());
+  }, (data) => data['image_path']?.toString() ?? '');
+
+  Future<String> uploadCollectorShopImage(int collectorId, File image) =>
+      _request(() async {
+        final request =
+            http.MultipartRequest(
+                'POST',
+                _uri(
+                  'media',
+                  query: {'action': 'update_shop', 'id': '$collectorId'},
+                ),
+              )
+              ..headers.addAll(_uploadHeaders)
+              ..files.add(
+                await http.MultipartFile.fromPath('image', image.path),
+              );
+        return http.Response.fromStream(await request.send());
+      }, (data) => data['image_path']?.toString() ?? '');
+
+  Future<String> uploadCollectorKtpImage(int collectorId, File image) =>
+      _request(() async {
+        final request =
+            http.MultipartRequest(
+                'POST',
+                _uri(
+                  'media',
+                  query: {'action': 'update_ktp', 'id': '$collectorId'},
+                ),
+              )
+              ..headers.addAll(_uploadHeaders)
+              ..files.add(
+                await http.MultipartFile.fromPath('image', image.path),
+              );
+        return http.Response.fromStream(await request.send());
+      }, (data) => data['image_path']?.toString() ?? '');
+
+  Future<UserModel> updateUser(int id, UserModel user) async {
+    final saved = await _update('users', id, user.toMap(), UserModel.fromMap);
+    final sessionToken = saved.sessionToken.isNotEmpty
+        ? saved.sessionToken
+        : currentUser?.id == id
+        ? currentUser!.sessionToken
+        : user.sessionToken;
+    return saved.copyWith(sessionToken: sessionToken);
+  }
+
   Future<void> deleteUser(int id) => _delete('users', id);
 
   Future<List<AddressModel>> getAddresses({
@@ -215,8 +346,32 @@ class DatabaseService {
   Future<List<TransaksiModel>> getTransaksi({
     Map<String, String> filters = const {},
   }) => _list('pickup_requests', TransaksiModel.fromMap, filters: filters);
-  Future<TransaksiModel> createTransaksi(TransaksiModel item) =>
-      _create('pickup_requests', item.toMap(), TransaksiModel.fromMap);
+  Future<int> getCollectorBalance(int collectorId) async {
+    final topups = await getTopups(filters: {'collector_id': '$collectorId'});
+    final requests = await getTransaksi(
+      filters: {'collector_id': '$collectorId'},
+    );
+    return calculateCollectorBalance(topups, requests);
+  }
+
+  Future<TransaksiModel> createTransaksi(
+    TransaksiModel item, {
+    File? photoImage,
+  }) {
+    if (photoImage == null) {
+      return _create('pickup_requests', item.toMap(), TransaksiModel.fromMap);
+    }
+    return _request(() async {
+      final request = http.MultipartRequest('POST', _uri('pickup_requests'))
+        ..headers.addAll(_uploadHeaders)
+        ..fields['payload'] = jsonEncode(item.toMap())
+        ..files.add(
+          await http.MultipartFile.fromPath('photo_image', photoImage.path),
+        );
+      return http.Response.fromStream(await request.send());
+    }, TransaksiModel.fromMap);
+  }
+
   Future<TransaksiModel> updateTransaksi(int id, TransaksiModel item) =>
       _update('pickup_requests', id, item.toMap(), TransaksiModel.fromMap);
   Future<void> deleteTransaksi(int id) => _delete('pickup_requests', id);
@@ -236,8 +391,22 @@ class DatabaseService {
   Future<List<TopupModel>> getTopups({
     Map<String, String> filters = const {},
   }) => _list('topups', TopupModel.fromMap, filters: filters);
-  Future<TopupModel> createTopup(TopupModel item) =>
-      _create('topups', item.toMap(), TopupModel.fromMap);
+  Future<TopupModel> createTopup(TopupModel item, {required File proofImage}) =>
+      _request(() async {
+        final request = http.MultipartRequest('POST', _uri('topups'))
+          ..headers.addAll(_uploadHeaders)
+          ..fields.addAll({
+            'code': item.code,
+            'collector_id': '${item.collectorId}',
+            'amount': '${item.amount}',
+            'sender': item.sender,
+          })
+          ..files.add(
+            await http.MultipartFile.fromPath('proof_image', proofImage.path),
+          );
+        final streamedResponse = await request.send();
+        return http.Response.fromStream(streamedResponse);
+      }, TopupModel.fromMap);
   Future<TopupModel> updateTopup(int id, TopupModel item) =>
       _update('topups', id, item.toMap(), TopupModel.fromMap);
   Future<void> deleteTopup(int id) => _delete('topups', id);

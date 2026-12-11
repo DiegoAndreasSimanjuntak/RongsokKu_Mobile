@@ -39,10 +39,12 @@ dependencies:
   google_fonts: ^6.2.1
   lucide_icons_flutter: ^3.1.24
   http: ^1.2.2
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  image_picker_platform_interface: ^2.11.2
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

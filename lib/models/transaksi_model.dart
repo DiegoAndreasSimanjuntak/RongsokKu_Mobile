@@ -18,6 +18,7 @@ class TransaksiModel {
   final int estimatedTotal;
   final double? finalWeight;
   final int? finalTotal;
+  final String photoImage;
 
   const TransaksiModel({
     this.id,
@@ -37,35 +38,37 @@ class TransaksiModel {
     this.estimatedTotal = 0,
     this.finalWeight,
     this.finalTotal,
+    this.photoImage = '',
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'code': code,
-        'user_id': userId,
-        'collector_id': collectorId,
-        'collector_name': collectorName,
-        'user_name': userName,
-        'status': status,
-        'pickup_date': pickupDate,
-        'time_slot': timeSlot,
-        'address': address,
-        'notes': notes,
-        'cancel_reason': cancelReason,
-        'items': items,
-        'estimated_weight': estimatedWeight,
-        'estimated_total': estimatedTotal,
-        'final_weight': finalWeight,
-        'final_total': finalTotal,
-      };
+    'id': id,
+    'code': code,
+    'user_id': userId,
+    'collector_id': collectorId,
+    'collector_name': collectorName,
+    'user_name': userName,
+    'status': status,
+    'pickup_date': pickupDate,
+    'time_slot': timeSlot,
+    'address': address,
+    'notes': notes,
+    'cancel_reason': cancelReason,
+    'items': items,
+    'estimated_weight': estimatedWeight,
+    'estimated_total': estimatedTotal,
+    'final_weight': finalWeight,
+    'final_total': finalTotal,
+    'photo_image': photoImage,
+  };
 
   factory TransaksiModel.fromMap(Map<String, dynamic> map) {
     final rawItems = map['items'];
     final items = rawItems is List
         ? rawItems
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList()
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
         : <Map<String, dynamic>>[];
     final rawAddress = map['address'];
     return TransaksiModel(
@@ -84,15 +87,16 @@ class TransaksiModel {
       notes: map['notes']?.toString() ?? '',
       cancelReason: map['cancel_reason']?.toString() ?? '',
       items: items,
-      estimatedWeight: double.tryParse(
-              map['estimated_weight']?.toString() ?? '') ??
-          0,
+      estimatedWeight:
+          double.tryParse(map['estimated_weight']?.toString() ?? '') ?? 0,
       estimatedTotal: readInt(map['estimated_total']),
       finalWeight: map['final_weight'] == null
           ? null
           : double.tryParse(map['final_weight'].toString()),
-      finalTotal:
-          map['final_total'] == null ? null : readInt(map['final_total']),
+      finalTotal: map['final_total'] == null
+          ? null
+          : readInt(map['final_total']),
+      photoImage: map['photo_image']?.toString() ?? '',
     );
   }
 }

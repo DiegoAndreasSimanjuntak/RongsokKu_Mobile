@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../widgets.dart';
 
+final wargaRouteObserver = RouteObserver<PageRoute<dynamic>>();
+
 const _items = [
   NavItem(LucideIcons.house, 'Beranda'),
   NavItem(LucideIcons.plus, 'Ajukan'),

@@ -15,14 +15,36 @@ class WargaDashboard extends StatefulWidget {
   State<WargaDashboard> createState() => _WargaDashboardState();
 }
 
-class _WargaDashboardState extends State<WargaDashboard> {
+class _WargaDashboardState extends State<WargaDashboard> with RouteAware {
   List<TransaksiModel> _requests = [];
   bool _loading = true;
+  PageRoute<dynamic>? _subscribedRoute;
 
   @override
   void initState() {
     super.initState();
     _muat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is! PageRoute<dynamic> || route == _subscribedRoute) return;
+    if (_subscribedRoute != null) wargaRouteObserver.unsubscribe(this);
+    _subscribedRoute = route;
+    wargaRouteObserver.subscribe(this, route);
+  }
+
+  @override
+  void didPopNext() {
+    _muat();
+  }
+
+  @override
+  void dispose() {
+    wargaRouteObserver.unsubscribe(this);
+    super.dispose();
   }
 
   Future<void> _muat() async {
@@ -32,8 +54,9 @@ class _WargaDashboardState extends State<WargaDashboard> {
       return;
     }
     try {
-      final items = await DatabaseService.instance
-          .getTransaksi(filters: {'user_id': '$userId'});
+      final items = await DatabaseService.instance.getTransaksi(
+        filters: {'user_id': '$userId'},
+      );
       if (!mounted) return;
       setState(() {
         _requests = items;
@@ -51,12 +74,17 @@ class _WargaDashboardState extends State<WargaDashboard> {
     final user = DatabaseService.instance.currentUser;
     final completed = _requests.where((item) => item.status == 'selesai');
     final totalReceived = completed.fold<int>(
-        0, (total, item) => total + (item.finalTotal ?? item.estimatedTotal));
-    final totalWeight =
-        _requests.fold<double>(0, (total, item) => total + item.estimatedWeight);
+      0,
+      (total, item) => total + (item.finalTotal ?? item.estimatedTotal),
+    );
+    final totalWeight = _requests.fold<double>(
+      0,
+      (total, item) => total + item.estimatedWeight,
+    );
     final active = _requests
-        .where((item) =>
-            item.status != 'selesai' && item.status != 'dibatalkan')
+        .where(
+          (item) => item.status != 'selesai' && item.status != 'dibatalkan',
+        )
         .take(2)
         .map(PermintaanData.fromModel)
         .toList();
@@ -81,11 +109,15 @@ class _WargaDashboardState extends State<WargaDashboard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Total diterima',
-                    style: T.s.copyWith(color: AppColors.merk100)),
+                Text(
+                  'Total diterima',
+                  style: T.s.copyWith(color: AppColors.merk100),
+                ),
                 const SizedBox(height: 12),
-                Text(rupiah(totalReceived),
-                    style: T.xl.copyWith(color: AppColors.putih)),
+                Text(
+                  rupiah(totalReceived),
+                  style: T.xl.copyWith(color: AppColors.putih),
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -103,9 +135,11 @@ class _WargaDashboardState extends State<WargaDashboard> {
             ),
           ),
           const SizedBox(height: 16),
-          SectionHeader('Permintaan Berjalan',
-              action: 'Lihat semua',
-              onAction: () => goTab(context, R.wPermintaan, R.wDash)),
+          SectionHeader(
+            'Permintaan Berjalan',
+            action: 'Lihat semua',
+            onAction: () => goTab(context, R.wPermintaan, R.wDash),
+          ),
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -120,21 +154,25 @@ class _WargaDashboardState extends State<WargaDashboard> {
           else
             for (final request in active) ...[
               const SizedBox(height: 12),
-              Builder(builder: (context) {
-                final (label, tone) = statusInfo(request.status);
-                return RequestCard(
-                  code: request.kode,
-                  status: label,
-                  tone: tone,
-                  title: request.lapak,
-                  schedule: request.jadwal,
-                  summary: '${request.jenis} jenis · ±${request.kg} kg',
-                  amount: '± ${rupiah(request.nilai)}',
-                  onTap: () => Navigator.pushNamed(
-                      context, R.wPermintaanDetail,
-                      arguments: request),
-                );
-              }),
+              Builder(
+                builder: (context) {
+                  final (label, tone) = statusInfo(request.status);
+                  return RequestCard(
+                    code: request.kode,
+                    status: label,
+                    tone: tone,
+                    title: request.lapak,
+                    schedule: request.jadwal,
+                    summary: '${request.jenis} jenis · ±${request.kg} kg',
+                    amount: '± ${rupiah(request.nilai)}',
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      R.wPermintaanDetail,
+                      arguments: request,
+                    ),
+                  );
+                },
+              ),
             ],
           const SizedBox(height: 16),
           const SectionHeader('Dampak Lingkunganmu'),
@@ -170,11 +208,13 @@ class _MiniPill extends StatelessWidget {
   final String text;
   const _MiniPill(this.text);
   @override
-  Widget build(BuildContext context) => Pill(text,
-      bg: AppColors.merk600,
-      fg: AppColors.merk50,
-      fontSize: 10,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4));
+  Widget build(BuildContext context) => Pill(
+    text,
+    bg: AppColors.merk600,
+    fg: AppColors.merk50,
+    fontSize: 10,
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+  );
 }
 
 class _DampakStat extends StatelessWidget {
@@ -182,11 +222,12 @@ class _DampakStat extends StatelessWidget {
   final String value;
   final String label;
   final VoidCallback onTap;
-  const _DampakStat(
-      {required this.icon,
-      required this.value,
-      required this.label,
-      required this.onTap});
+  const _DampakStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {

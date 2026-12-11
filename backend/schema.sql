@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   role ENUM('warga', 'pengepul', 'admin') NOT NULL DEFAULT 'warga',
   status ENUM('active', 'pending', 'inactive') NOT NULL DEFAULT 'active',
   password_hash VARCHAR(255) NOT NULL,
+  avatar_image VARCHAR(255) NOT NULL DEFAULT '',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -53,6 +54,8 @@ CREATE TABLE IF NOT EXISTS collectors (
   is_open TINYINT(1) NOT NULL DEFAULT 1,
   is_verified TINYINT(1) NOT NULL DEFAULT 0,
   review_note VARCHAR(255) NOT NULL DEFAULT '',
+  ktp_image VARCHAR(255) NOT NULL DEFAULT '',
+  shop_image VARCHAR(255) NOT NULL DEFAULT '',
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -83,6 +86,7 @@ CREATE TABLE IF NOT EXISTS pickup_requests (
   estimated_total INT UNSIGNED NOT NULL DEFAULT 0,
   final_weight DECIMAL(10,2) NULL,
   final_total INT UNSIGNED NULL,
+  photo_image VARCHAR(255) NOT NULL DEFAULT '',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (collector_id) REFERENCES collectors(id)

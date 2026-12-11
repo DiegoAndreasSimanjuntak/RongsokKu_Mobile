@@ -31,7 +31,9 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
   Future<void> _muatCounts() async {
     try {
       final results = await Future.wait([
-        DatabaseService.instance.getPengepul(filters: {'is_verified': '0'}),
+        DatabaseService.instance.getPengepul(
+          filters: {'is_verified': '0', 'review_note': ''},
+        ),
         DatabaseService.instance.getTopups(filters: {'status': 'menunggu'}),
         DatabaseService.instance.getSengketa(filters: {'status': 'menunggu'}),
       ]);
@@ -48,6 +50,11 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
 
   Future<void> _bukaSengketa() async {
     await Navigator.pushNamed(context, R.sengketa);
+    if (mounted) await _muatCounts();
+  }
+
+  Future<void> _bukaVerifikasi() async {
+    await Navigator.pushNamed(context, R.verif);
     if (mounted) await _muatCounts();
   }
 
@@ -72,6 +79,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
       bottomNavigationBar: adminNav(
         context,
         4,
+        onVerificationReturned: _muatCounts,
         onSengketaReturned: _muatCounts,
       ),
       body: ListView(
@@ -134,7 +142,7 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
                   icon: LucideIcons.shieldCheck,
                   title: 'Verifikasi Pengepul',
                   subtitle: '$_pendingCollectors lapak menunggu',
-                  onTap: () => Navigator.pushNamed(context, R.verif),
+                  onTap: _bukaVerifikasi,
                 ),
                 const Sep(),
                 MenuTile(

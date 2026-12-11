@@ -65,29 +65,56 @@ class AppColors {
 /// Gaya teks dari Figma (Plus Jakarta Sans). Letter-spacing -1.5% pada judul.
 class T {
   static const xl = TextStyle(
-      fontSize: 26, height: 32 / 26, fontWeight: FontWeight.w800,
-      letterSpacing: -0.39, color: AppColors.slate900);
+    fontSize: 26,
+    height: 32 / 26,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.39,
+    color: AppColors.slate900,
+  );
   static const l = TextStyle(
-      fontSize: 20, height: 28 / 20, fontWeight: FontWeight.w700,
-      letterSpacing: -0.3, color: AppColors.slate900);
+    fontSize: 20,
+    height: 28 / 20,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.3,
+    color: AppColors.slate900,
+  );
   static const m = TextStyle(
-      fontSize: 16, height: 22 / 16, fontWeight: FontWeight.w700,
-      letterSpacing: -0.24, color: AppColors.slate900);
+    fontSize: 16,
+    height: 22 / 16,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.24,
+    color: AppColors.slate900,
+  );
   static const body = TextStyle(
-      fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w400,
-      color: AppColors.slate900);
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w400,
+    color: AppColors.slate900,
+  );
   static const bodyBold = TextStyle(
-      fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w600,
-      color: AppColors.slate900);
+    fontSize: 14,
+    height: 20 / 14,
+    fontWeight: FontWeight.w600,
+    color: AppColors.slate900,
+  );
   static const s = TextStyle(
-      fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w400,
-      color: AppColors.slate500);
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w400,
+    color: AppColors.slate500,
+  );
   static const label = TextStyle(
-      fontSize: 12, height: 16 / 12, fontWeight: FontWeight.w600,
-      color: AppColors.slate900);
+    fontSize: 12,
+    height: 16 / 12,
+    fontWeight: FontWeight.w600,
+    color: AppColors.slate900,
+  );
   static const xs = TextStyle(
-      fontSize: 10, height: 14 / 10, fontWeight: FontWeight.w600,
-      color: AppColors.slate500);
+    fontSize: 10,
+    height: 14 / 10,
+    fontWeight: FontWeight.w600,
+    color: AppColors.slate500,
+  );
 }
 
 ThemeData buildTheme() {
@@ -104,10 +131,9 @@ ThemeData buildTheme() {
   );
 
   return base.copyWith(
-    textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
-      bodyColor: AppColors.slate900,
-      displayColor: AppColors.slate900,
-    ),
+    textTheme: GoogleFonts.plusJakartaSansTextTheme(
+      base.textTheme,
+    ).apply(bodyColor: AppColors.slate900, displayColor: AppColors.slate900),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.putih,
       foregroundColor: AppColors.slate900,

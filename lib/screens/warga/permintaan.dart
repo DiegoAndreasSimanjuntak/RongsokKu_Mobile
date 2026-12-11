@@ -42,6 +42,7 @@ class PermintaanData {
   int hari; // indeks DayPicker
   int jam; // indeks [jamList]
   String catatan, alasan;
+  String photoImage;
   List<BarangData> barang;
   double? beratFinal;
   int? nilaiFinal;
@@ -62,6 +63,7 @@ class PermintaanData {
         'Jl. Tuparev No. 21, RT 03/RW 05, Adiarsa Timur, Karawang Barat',
     this.catatan = '',
     this.alasan = '',
+    this.photoImage = '',
     this.beratFinal,
     this.nilaiFinal,
   });
@@ -95,6 +97,7 @@ class PermintaanData {
     alamat: alamat,
     catatan: catatan,
     alasan: alasan,
+    photoImage: photoImage,
     tanggal: tanggal,
     addressData: Map<String, dynamic>.from(addressData),
     beratFinal: beratFinal,
@@ -145,6 +148,7 @@ class PermintaanData {
       addressData: Map<String, dynamic>.from(model.address),
       beratFinal: model.finalWeight,
       nilaiFinal: model.finalTotal,
+      photoImage: model.photoImage,
     );
   }
 
@@ -183,6 +187,7 @@ class PermintaanData {
       estimatedTotal: nilai,
       finalWeight: beratFinal,
       finalTotal: nilaiFinal,
+      photoImage: photoImage,
     );
   }
 }
@@ -347,47 +352,49 @@ class _PermintaanListScreenState extends State<PermintaanListScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-          FilterChips(
-            items: [
-              'Aktif (${_aktif.length})',
-              'Selesai (${_selesai.length})',
-              'Dibatalkan (${_batal.length})',
-            ],
-            selected: _tab,
-            onSelected: (i) => setState(() => _tab = i),
-          ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (shown.isEmpty)
-            EmptyState(
-              icon: LucideIcons.inbox,
-              title: 'Belum ada permintaan',
-              subtitle: _tab == 0
-                  ? 'Ajukan penjemputan pertamamu sekarang.'
-                  : 'Permintaan akan muncul di sini.',
-            ),
-          for (final p in shown) ...[
-            _Card(
-              p,
-              sengketa: p.id == null ? null : _disputes[p.id],
-              onTap: () => _buka(p),
-              onHapus: p.status == StatusP.dibatalkan ? () => _hapus(p) : null,
+            FilterChips(
+              items: [
+                'Aktif (${_aktif.length})',
+                'Selesai (${_selesai.length})',
+                'Dibatalkan (${_batal.length})',
+              ],
+              selected: _tab,
+              onSelected: (i) => setState(() => _tab = i),
             ),
             const SizedBox(height: 12),
-          ],
-          if (_tab == 0) ...[
-            const SizedBox(height: 4),
-            OutlineButton(
-              label: 'Ajukan Penjemputan Baru',
-              icon: LucideIcons.plus,
-              color: AppColors.merk700,
-              onTap: () => Navigator.pushNamed(context, R.a1),
-            ),
-          ],
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (shown.isEmpty)
+              EmptyState(
+                icon: LucideIcons.inbox,
+                title: 'Belum ada permintaan',
+                subtitle: _tab == 0
+                    ? 'Ajukan penjemputan pertamamu sekarang.'
+                    : 'Permintaan akan muncul di sini.',
+              ),
+            for (final p in shown) ...[
+              _Card(
+                p,
+                sengketa: p.id == null ? null : _disputes[p.id],
+                onTap: () => _buka(p),
+                onHapus: p.status == StatusP.dibatalkan
+                    ? () => _hapus(p)
+                    : null,
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_tab == 0) ...[
+              const SizedBox(height: 4),
+              OutlineButton(
+                label: 'Ajukan Penjemputan Baru',
+                icon: LucideIcons.plus,
+                color: AppColors.merk700,
+                onTap: () => Navigator.pushNamed(context, R.a1),
+              ),
+            ],
           ],
         ),
       ),

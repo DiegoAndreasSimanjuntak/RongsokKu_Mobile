@@ -45,10 +45,12 @@ class _HargaScreenState extends State<HargaScreen> {
       toast(context, 'Gagal memuat harga: $error');
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final shown = _data.where((item) {
-      final categoryMatches = _filter == 0 || item.category == _filters[_filter];
+      final categoryMatches =
+          _filter == 0 || item.category == _filters[_filter];
       return categoryMatches &&
           item.name.toLowerCase().contains(_cari.toLowerCase());
     }).toList();
@@ -74,12 +76,16 @@ class _HargaScreenState extends State<HargaScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text('Rata-rata perubahan minggu ini',
-                          style: T.s.copyWith(color: AppColors.merk100)),
+                      child: Text(
+                        'Rata-rata perubahan minggu ini',
+                        style: T.s.copyWith(color: AppColors.merk100),
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.merk600,
                         borderRadius: BorderRadius.circular(999),
@@ -87,22 +93,42 @@ class _HargaScreenState extends State<HargaScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(LucideIcons.trendingUp,
-                              size: 12, color: AppColors.merk50),
+                          const Icon(
+                            LucideIcons.trendingUp,
+                            size: 12,
+                            color: AppColors.merk50,
+                          ),
                           const SizedBox(width: 4),
-                          Text('+1,4%',
-                              style: T.xs.copyWith(color: AppColors.merk50)),
+                          Text(
+                            '+1,4%',
+                            style: T.xs.copyWith(color: AppColors.merk50),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text('21 jenis rongsok · 420 transaksi',
-                    style: T.m.copyWith(color: AppColors.putih)),
+                Text(
+                  '21 jenis rongsok · 420 transaksi',
+                  style: T.m.copyWith(color: AppColors.putih),
+                ),
                 const SizedBox(height: 10),
                 const Sparkline(
-                  points: [3, 3.4, 3.1, 3.8, 3.6, 4.2, 4, 4.6, 4.4, 5, 4.9, 5.4],
+                  points: [
+                    3,
+                    3.4,
+                    3.1,
+                    3.8,
+                    3.6,
+                    4.2,
+                    4,
+                    4.6,
+                    4.4,
+                    5,
+                    4.9,
+                    5.4,
+                  ],
                   color: AppColors.nilai500,
                   height: 36,
                 ),
@@ -142,8 +168,10 @@ class _HargaScreenState extends State<HargaScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     child: Row(
                       children: [
-                        Text(group.value.first.emoji,
-                            style: const TextStyle(fontSize: 14)),
+                        Text(
+                          group.value.first.emoji,
+                          style: const TextStyle(fontSize: 14),
+                        ),
                         const SizedBox(width: 6),
                         Expanded(child: Text(group.key, style: T.bodyBold)),
                         Text('${group.value.length} jenis', style: T.s),
@@ -164,8 +192,9 @@ class _HargaScreenState extends State<HargaScreen> {
                               children: [
                                 Text(it.name, style: T.bodyBold),
                                 Text(
-                                    'Acuan ${rupiah(it.priceMin)}–${rupiah(it.priceMax)}/kg',
-                                    style: T.s),
+                                  'Acuan ${rupiah(it.priceMin)}–${rupiah(it.priceMax)}/kg',
+                                  style: T.s,
+                                ),
                               ],
                             ),
                           ),

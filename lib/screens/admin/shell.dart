@@ -15,6 +15,7 @@ const _items = [
 Widget adminNav(
   BuildContext context,
   int current, {
+  VoidCallback? onVerificationReturned,
   VoidCallback? onSengketaReturned,
 }) {
   return AppBottomNav(
@@ -25,7 +26,9 @@ Widget adminNav(
         case 0:
           goTab(context, R.adDash, R.adDash);
         case 1:
-          Navigator.pushNamed(context, R.verif);
+          Navigator.pushNamed(context, R.verif).then((_) {
+            if (context.mounted) onVerificationReturned?.call();
+          });
         case 2:
           goTab(context, R.topup, R.adDash);
         case 3:

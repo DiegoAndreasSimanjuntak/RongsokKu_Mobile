@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
@@ -573,6 +577,8 @@ class _Ajukan3State extends State<Ajukan3Screen> {
   List<Map<String, dynamic>> _items = [];
   bool _initialized = false;
   bool _loading = true;
+  File? _photoImage;
+  bool _pickingPhoto = false;
 
   @override
   void didChangeDependencies() {
@@ -745,6 +751,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
           estimatedWeight: totalWeight,
           estimatedTotal: total,
         ),
+        photoImage: _photoImage,
       );
       if (!mounted) return;
       toast(context, 'Permintaan berhasil dikirim');
@@ -753,6 +760,34 @@ class _Ajukan3State extends State<Ajukan3Screen> {
       nav.pushNamed(R.wPermintaan);
     } catch (error) {
       if (mounted) toast(context, 'Gagal mengirim permintaan: $error');
+    }
+  }
+
+  Future<void> _pilihFotoBarang() async {
+    if (_pickingPhoto) return;
+    setState(() => _pickingPhoto = true);
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      if (selected == null || !mounted) return;
+      final file = File(selected.path);
+      final fileSize = await file.length();
+      if (!mounted) return;
+      if (fileSize > 5 * 1024 * 1024) {
+        toast(context, 'Ukuran foto maksimal 5 MB');
+        return;
+      }
+      setState(() => _photoImage = file);
+    } on PlatformException catch (error) {
+      if (mounted) toast(context, 'Gagal memilih foto: ${error.message}');
+    } on FileSystemException catch (error) {
+      if (mounted) toast(context, 'Gagal membaca foto: ${error.message}');
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
     }
   }
 
@@ -924,35 +959,66 @@ class _Ajukan3State extends State<Ajukan3Screen> {
             controller: _catatan,
           ),
           const SizedBox(height: 16),
-          CustomPaint(
-            painter: DashedBorderPainter(),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  const IconBox(
-                    LucideIcons.upload,
-                    size: 40,
-                    iconSize: 18,
-                    bg: AppColors.slate50,
-                    fg: AppColors.slate600,
-                    radius: 12,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Foto barang (opsional)', style: T.bodyBold),
-                        const SizedBox(height: 2),
-                        Text(
-                          'JPG/PNG maks. 2 MB, bantu pengepul menyiapkan armada',
-                          style: T.s,
+          InkWell(
+            onTap: _pickingPhoto ? null : _pilihFotoBarang,
+            borderRadius: BorderRadius.circular(16),
+            child: CustomPaint(
+              painter: DashedBorderPainter(),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    if (_photoImage == null)
+                      const IconBox(
+                        LucideIcons.upload,
+                        size: 40,
+                        iconSize: 18,
+                        bg: AppColors.slate50,
+                        fg: AppColors.slate600,
+                        radius: 12,
+                      )
+                    else
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.file(
+                          _photoImage!,
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
                         ),
-                      ],
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _photoImage == null
+                                ? 'Foto barang (opsional)'
+                                : 'Foto siap diunggah',
+                            style: T.bodyBold,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _pickingPhoto
+                                ? 'Memilih foto...'
+                                : _photoImage == null
+                                ? 'JPG/PNG/WebP maks. 5 MB; bantu pengepul menyiapkan armada'
+                                : 'Ketuk untuk mengganti foto',
+                            style: T.s,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    if (_photoImage != null)
+                      IconButton(
+                        tooltip: 'Hapus foto',
+                        onPressed: () => setState(() => _photoImage = null),
+                        icon: const Icon(LucideIcons.x),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

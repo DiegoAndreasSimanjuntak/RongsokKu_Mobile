@@ -1,10 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/address_model.dart';
-import '../../models/user_model.dart';
 import '../../services/database_service.dart';
 import 'shell.dart';
 
@@ -17,8 +20,22 @@ import 'shell.dart';
 /// Data profil warga (hanya untuk tampilan).
 class ProfilData {
   String nama, wa, email;
-  ProfilData(this.nama, this.wa, this.email);
-  ProfilData copy() => ProfilData(nama, wa, email);
+  String avatarImage;
+  File? avatarFile;
+  ProfilData(
+    this.nama,
+    this.wa,
+    this.email, {
+    this.avatarImage = '',
+    this.avatarFile,
+  });
+  ProfilData copy() => ProfilData(
+    nama,
+    wa,
+    email,
+    avatarImage: avatarImage,
+    avatarFile: avatarFile,
+  );
 }
 
 /// Data satu alamat penjemputan (hanya untuk tampilan).
@@ -71,6 +88,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
       user?.name ?? '',
       user?.phone ?? '',
       user?.email ?? '',
+      avatarImage: user?.avatarImage ?? '',
     );
     _muat();
   }
@@ -137,15 +155,17 @@ class _ProfilScreenState extends State<ProfilScreen> {
     final user = DatabaseService.instance.currentUser;
     if (r is ProfilData && user?.id != null) {
       try {
-        final saved = await DatabaseService.instance.updateUser(
+        final service = DatabaseService.instance;
+        final avatarImage = r.avatarFile == null
+            ? r.avatarImage
+            : await service.uploadUserAvatar(user!.id!, r.avatarFile!);
+        final saved = await service.updateUser(
           user!.id!,
-          UserModel(
-            id: user.id,
+          user.copyWith(
             name: r.nama,
             email: r.email,
             phone: r.wa,
-            role: user.role,
-            status: user.status,
+            avatarImage: avatarImage,
           ),
         );
         if (!mounted) return;
@@ -154,7 +174,8 @@ class _ProfilScreenState extends State<ProfilScreen> {
           _profil
             ..nama = saved.name
             ..wa = saved.phone
-            ..email = saved.email;
+            ..email = saved.email
+            ..avatarImage = saved.avatarImage;
         });
         toast(context, 'Profil berhasil diperbarui');
       } catch (error) {
@@ -300,12 +321,11 @@ class _ProfilScreenState extends State<ProfilScreen> {
           AppCard(
             child: Row(
               children: [
-                InitialAvatar(
-                  _inisial,
+                _ProfilAvatar(
+                  initials: _inisial,
                   size: 52,
-                  circle: true,
-                  bg: AppColors.nilai100,
-                  fg: AppColors.nilai700,
+                  image: _profil.avatarImage,
+                  userId: DatabaseService.instance.currentUser?.id,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -497,6 +517,55 @@ class _AlamatCard extends StatelessWidget {
   }
 }
 
+class _ProfilAvatar extends StatelessWidget {
+  final String initials;
+  final double size;
+  final String image;
+  final int? userId;
+  final File? localImage;
+
+  const _ProfilAvatar({
+    required this.initials,
+    required this.size,
+    required this.image,
+    required this.userId,
+    this.localImage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final service = DatabaseService.instance;
+    final fallback = InitialAvatar(
+      initials,
+      size: size,
+      circle: true,
+      bg: AppColors.nilai100,
+      fg: AppColors.nilai700,
+    );
+    if (localImage != null) {
+      return ClipOval(
+        child: Image.file(
+          localImage!,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+    if (image.isEmpty || userId == null) return fallback;
+    return ClipOval(
+      child: Image.network(
+        service.privateMediaUri('user_avatar', userId!).toString(),
+        headers: service.privateMediaHeaders,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
+
 // ═══════════════════════════ UPDATE: Edit Profil ═══════════════════════════
 
 class EditProfilScreen extends StatefulWidget {
@@ -512,6 +581,8 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
   late final _wa = TextEditingController(text: _awal.wa);
   late final _email = TextEditingController(text: _awal.email);
   bool _init = false;
+  File? _newAvatar;
+  bool _pickingAvatar = false;
 
   @override
   void didChangeDependencies() {
@@ -539,8 +610,42 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
     }
     Navigator.pop(
       context,
-      ProfilData(_nama.text.trim(), _wa.text.trim(), _email.text.trim()),
+      ProfilData(
+        _nama.text.trim(),
+        _wa.text.trim(),
+        _email.text.trim(),
+        avatarImage: _awal.avatarImage,
+        avatarFile: _newAvatar,
+      ),
     );
+  }
+
+  Future<void> _pilihAvatar() async {
+    if (_pickingAvatar) return;
+    setState(() => _pickingAvatar = true);
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      );
+      if (selected == null || !mounted) return;
+      final file = File(selected.path);
+      final fileSize = await file.length();
+      if (!mounted) return;
+      if (fileSize > 5 * 1024 * 1024) {
+        toast(context, 'Ukuran foto maksimal 5 MB');
+        return;
+      }
+      setState(() => _newAvatar = file);
+    } on PlatformException catch (error) {
+      if (mounted) toast(context, 'Gagal memilih foto: ${error.message}');
+    } on FileSystemException catch (error) {
+      if (mounted) toast(context, 'Gagal membaca foto: ${error.message}');
+    } finally {
+      if (mounted) setState(() => _pickingAvatar = false);
+    }
   }
 
   @override
@@ -551,40 +656,49 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Center(
-            child: Stack(
-              children: [
-                const InitialAvatar(
-                  'SA',
-                  size: 76,
-                  circle: true,
-                  bg: AppColors.nilai100,
-                  fg: AppColors.nilai700,
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: AppColors.merk600,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.putih, width: 2),
-                    ),
-                    child: const Icon(
-                      LucideIcons.camera,
-                      size: 14,
-                      color: AppColors.putih,
+            child: GestureDetector(
+              onTap: _pickingAvatar ? null : _pilihAvatar,
+              child: Stack(
+                children: [
+                  _ProfilAvatar(
+                    initials: _awal.nama
+                        .trim()
+                        .split(RegExp(r'\s+'))
+                        .where((part) => part.isNotEmpty)
+                        .take(2)
+                        .map((part) => part[0].toUpperCase())
+                        .join(),
+                    size: 76,
+                    image: _awal.avatarImage,
+                    userId: DatabaseService.instance.currentUser?.id,
+                    localImage: _newAvatar,
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: AppColors.merk600,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.putih, width: 2),
+                      ),
+                      child: const Icon(
+                        LucideIcons.camera,
+                        size: 14,
+                        color: AppColors.putih,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 6),
           Center(
             child: Text(
-              'Ubah foto',
+              _pickingAvatar ? 'Memilih foto...' : 'Ketuk untuk mengubah foto',
               style: T.label.copyWith(color: AppColors.merk700),
             ),
           ),

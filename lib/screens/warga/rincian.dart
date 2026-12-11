@@ -7,6 +7,7 @@ import '../../routes.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../widgets/private_photo_card.dart';
 import '../../widgets/sengketa_status_info.dart';
 
 class RincianScreen extends StatefulWidget {
@@ -87,6 +88,7 @@ class _RincianScreenState extends State<RincianScreen> {
         estimatedTotal: request.estimatedTotal,
         finalWeight: request.finalWeight,
         finalTotal: request.finalTotal,
+        photoImage: request.photoImage,
       );
       final saved = await DatabaseService.instance.updateTransaksi(
         request.id!,
@@ -229,6 +231,14 @@ class _RincianScreenState extends State<RincianScreen> {
                     ],
                   ),
                 ),
+                if (request.photoImage.isNotEmpty && request.id != null) ...[
+                  const SizedBox(height: 12),
+                  PrivatePhotoCard(
+                    kind: 'pickup_photo',
+                    id: request.id!,
+                    title: 'Foto barang dari permintaan',
+                  ),
+                ],
                 if (_sengketa != null) ...[
                   const SizedBox(height: 12),
                   SengketaStatusInfo(

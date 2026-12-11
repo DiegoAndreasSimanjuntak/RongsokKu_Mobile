@@ -18,6 +18,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
   int _filter = 0;
   final List<TransaksiModel> _requests = [];
   final Map<int, String> _categories = {};
+  int _collectorId = 0;
   bool _loading = true;
   final Set<int> _busy = {};
 
@@ -50,6 +51,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
       final materials = data[1] as List<BarangModel>;
       if (!mounted) return;
       setState(() {
+        _collectorId = collectorId;
         _requests
           ..clear()
           ..addAll(requests.where((request) => request.status == 'menunggu'));
@@ -85,6 +87,17 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
     if (request.id == null || _busy.contains(request.id)) return;
     setState(() => _busy.add(request.id!));
     try {
+      final balance = await DatabaseService.instance.getCollectorBalance(
+        _collectorId,
+      );
+      if (!mounted) return;
+      if (!collectorCanAcceptRequests(balance)) {
+        toast(
+          context,
+          'Saldo deposit minimal ${rupiah(minimumCollectorDeposit)} untuk menerima permintaan.',
+        );
+        return;
+      }
       final updated = TransaksiModel(
         id: request.id,
         code: request.code,
@@ -101,6 +114,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
         items: request.items,
         estimatedWeight: request.estimatedWeight,
         estimatedTotal: request.estimatedTotal,
+        photoImage: request.photoImage,
       );
       await DatabaseService.instance.updateTransaksi(request.id!, updated);
       if (!mounted) return;

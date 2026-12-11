@@ -29,8 +29,8 @@ class PrimaryButton extends StatelessWidget {
     this.onTap,
     this.icon,
     this.expand = true,
-  })  : color = AppColors.nilai500,
-        fg = AppColors.slate900;
+  }) : color = AppColors.nilai500,
+       fg = AppColors.slate900;
 
   @override
   Widget build(BuildContext context) {
@@ -42,14 +42,18 @@ class PrimaryButton extends StatelessWidget {
           backgroundColor: color,
           foregroundColor: fg,
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 8)],
+            if (icon != null) ...[
+              Icon(icon, size: 18),
+              const SizedBox(width: 8),
+            ],
             Text(label),
           ],
         ),
@@ -88,14 +92,18 @@ class OutlineButton extends StatelessWidget {
           foregroundColor: color,
           padding: const EdgeInsets.symmetric(horizontal: 20),
           side: const BorderSide(color: AppColors.slate200),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 6)],
+            if (icon != null) ...[
+              Icon(icon, size: 16),
+              const SizedBox(width: 6),
+            ],
             Text(label),
           ],
         ),
@@ -165,14 +173,19 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: padding,
-      decoration:
-          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(text,
-          style: TextStyle(
-              color: fg,
-              fontSize: fontSize,
-              height: 16 / 12,
-              fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: fg,
+          fontSize: fontSize,
+          height: 16 / 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -181,13 +194,13 @@ class Pill extends StatelessWidget {
 enum Tone { sky, violet, orange, merk, rose, slate }
 
 (Color, Color) _tone(Tone t) => switch (t) {
-      Tone.sky => (AppColors.sky50, AppColors.sky700),
-      Tone.violet => (AppColors.violet50, AppColors.violet700),
-      Tone.orange => (AppColors.orange50, AppColors.orange700),
-      Tone.merk => (AppColors.merk50, AppColors.merk700),
-      Tone.rose => (AppColors.rose50, AppColors.rose700),
-      Tone.slate => (AppColors.slate100, AppColors.slate600),
-    };
+  Tone.sky => (AppColors.sky50, AppColors.sky700),
+  Tone.violet => (AppColors.violet50, AppColors.violet700),
+  Tone.orange => (AppColors.orange50, AppColors.orange700),
+  Tone.merk => (AppColors.merk50, AppColors.merk700),
+  Tone.rose => (AppColors.rose50, AppColors.rose700),
+  Tone.slate => (AppColors.slate100, AppColors.slate600),
+};
 
 /// Pil status dengan titik di kiri (mis. "● Dijadwalkan").
 class StatusPill extends StatelessWidget {
@@ -200,15 +213,18 @@ class StatusPill extends StatelessWidget {
     final (bg, fg) = _tone(tone);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration:
-          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 6),
           Text(text, style: T.label.copyWith(color: fg)),
         ],
@@ -233,8 +249,10 @@ class SectionHeader extends StatelessWidget {
         if (action != null)
           GestureDetector(
             onTap: onAction,
-            child: Text(action!,
-                style: T.label.copyWith(color: AppColors.merk700)),
+            child: Text(
+              action!,
+              style: T.label.copyWith(color: AppColors.merk700),
+            ),
           ),
       ],
     );
@@ -265,8 +283,10 @@ class IconBox extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration:
-          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(radius)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(radius),
+      ),
       child: Icon(icon, size: iconSize, color: fg),
     );
   }
@@ -285,7 +305,9 @@ class EmojiTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-          color: AppColors.slate50, borderRadius: BorderRadius.circular(12)),
+        color: AppColors.slate50,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Text(emoji, style: TextStyle(fontSize: size * 0.45)),
     );
   }
@@ -315,7 +337,11 @@ class BackBox extends StatelessWidget {
         child: const SizedBox(
           width: 40,
           height: 40,
-          child: Icon(LucideIcons.arrowLeft, size: 20, color: AppColors.slate900),
+          child: Icon(
+            LucideIcons.arrowLeft,
+            size: 20,
+            color: AppColors.slate900,
+          ),
         ),
       ),
     );
@@ -350,17 +376,21 @@ class _HeaderShell extends StatelessWidget implements PreferredSizeWidget {
 }
 
 Widget _titleBlock(String title, String? subtitle) => Expanded(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: T.m, maxLines: 1, overflow: TextOverflow.ellipsis),
-          if (subtitle != null)
-            Text(subtitle,
-                style: T.s, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ],
-      ),
-    );
+  child: Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title, style: T.m, maxLines: 1, overflow: TextOverflow.ellipsis),
+      if (subtitle != null)
+        Text(
+          subtitle,
+          style: T.s,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+    ],
+  ),
+);
 
 /// "Header Kembali": tombol kembali + judul + sub-judul.
 PreferredSizeWidget subBar(String title, String? subtitle, {Widget? trailing}) {
@@ -376,8 +406,11 @@ PreferredSizeWidget subBar(String title, String? subtitle, {Widget? trailing}) {
 PreferredSizeWidget backBar(String title) => subBar(title, null);
 
 /// "Header Panel": logo + judul + sub-judul + tombol notifikasi.
-PreferredSizeWidget panelBar(String title, String subtitle,
-    {bool notif = true}) {
+PreferredSizeWidget panelBar(
+  String title,
+  String subtitle, {
+  bool notif = true,
+}) {
   return _HeaderShell([
     const LogoMark(),
     const SizedBox(width: 12),
@@ -411,7 +444,9 @@ class NotifButton extends StatelessWidget {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-          color: AppColors.slate50, borderRadius: BorderRadius.circular(12)),
+        color: AppColors.slate50,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -451,12 +486,19 @@ class BrandLogo extends StatelessWidget {
         Text.rich(
           TextSpan(
             style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.27),
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.27,
+            ),
             children: const [
-              TextSpan(text: 'Rongsok', style: TextStyle(color: AppColors.slate900)),
-              TextSpan(text: 'Ku', style: TextStyle(color: AppColors.merk600)),
+              TextSpan(
+                text: 'Rongsok',
+                style: TextStyle(color: AppColors.slate900),
+              ),
+              TextSpan(
+                text: 'Ku',
+                style: TextStyle(color: AppColors.merk600),
+              ),
             ],
           ),
         ),
@@ -509,9 +551,9 @@ class AppTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     OutlineInputBorder b(Color c, [double w = 1]) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: c, width: w),
-        );
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: c, width: w),
+    );
     final field = TextFormField(
       controller: controller,
       initialValue: controller == null ? value : null,
@@ -525,8 +567,10 @@ class AppTextField extends StatelessWidget {
         hintText: hint,
         hintStyle: T.body.copyWith(color: AppColors.slate400),
         isDense: true,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         prefixIcon: icon == null
             ? null
             : Icon(icon, size: 18, color: AppColors.slate400),
@@ -536,8 +580,9 @@ class AppTextField extends StatelessWidget {
         suffixStyle: T.s.copyWith(color: AppColors.slate400),
         filled: true,
         fillColor: AppColors.putih,
-        enabledBorder:
-            focused ? b(AppColors.merk500, 1.5) : b(AppColors.slate200),
+        enabledBorder: focused
+            ? b(AppColors.merk500, 1.5)
+            : b(AppColors.slate200),
         focusedBorder: b(AppColors.merk500, 1.5),
       ),
     );
@@ -587,14 +632,15 @@ class ChoicePills extends StatelessWidget {
                 color: i == selected ? AppColors.merk600 : AppColors.putih,
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                    color:
-                        i == selected ? AppColors.merk600 : AppColors.slate200),
+                  color: i == selected ? AppColors.merk600 : AppColors.slate200,
+                ),
               ),
-              child: Text(items[i],
-                  style: T.label.copyWith(
-                      color: i == selected
-                          ? AppColors.putih
-                          : AppColors.slate600)),
+              child: Text(
+                items[i],
+                style: T.label.copyWith(
+                  color: i == selected ? AppColors.putih : AppColors.slate600,
+                ),
+              ),
             ),
           ),
       ],
@@ -623,24 +669,30 @@ Future<bool> confirmDialog(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconBox(icon,
-                size: 48,
-                iconSize: 22,
-                radius: 14,
-                bg: danger ? AppColors.rose50 : AppColors.merk50,
-                fg: danger ? AppColors.rose600 : AppColors.merk700),
+            IconBox(
+              icon,
+              size: 48,
+              iconSize: 22,
+              radius: 14,
+              bg: danger ? AppColors.rose50 : AppColors.merk50,
+              fg: danger ? AppColors.rose600 : AppColors.merk700,
+            ),
             const SizedBox(height: 14),
             Text(title, style: T.m, textAlign: TextAlign.center),
             const SizedBox(height: 6),
-            Text(message,
-                style: T.s.copyWith(color: AppColors.slate600),
-                textAlign: TextAlign.center),
+            Text(
+              message,
+              style: T.s.copyWith(color: AppColors.slate600),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 20),
             Row(
               children: [
                 Expanded(
                   child: OutlineButton(
-                      label: 'Batal', onTap: () => Navigator.pop(ctx, false)),
+                    label: 'Batal',
+                    onTap: () => Navigator.pop(ctx, false),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -664,12 +716,14 @@ Future<bool> confirmDialog(
 void toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.slate900,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      content: Text(message, style: T.s.copyWith(color: AppColors.putih)),
-    ));
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.slate900,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        content: Text(message, style: T.s.copyWith(color: AppColors.putih)),
+      ),
+    );
 }
 
 /// Tombol ikon kecil di baris daftar (edit / hapus).
@@ -677,7 +731,12 @@ class RowAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final bool danger;
-  const RowAction(this.icon, {super.key, required this.onTap, this.danger = false});
+  const RowAction(
+    this.icon, {
+    super.key,
+    required this.onTap,
+    this.danger = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -690,9 +749,11 @@ class RowAction extends StatelessWidget {
         child: SizedBox(
           width: 34,
           height: 34,
-          child: Icon(icon,
-              size: 16,
-              color: danger ? AppColors.rose600 : AppColors.slate600),
+          child: Icon(
+            icon,
+            size: 16,
+            color: danger ? AppColors.rose600 : AppColors.slate600,
+          ),
         ),
       ),
     );
@@ -725,30 +786,42 @@ class MenuTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            IconBox(icon,
-                size: 36,
-                bg: danger ? AppColors.rose50 : AppColors.merk50,
-                fg: danger ? AppColors.rose600 : AppColors.merk700),
+            IconBox(
+              icon,
+              size: 36,
+              bg: danger ? AppColors.rose50 : AppColors.merk50,
+              fg: danger ? AppColors.rose600 : AppColors.merk700,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: T.bodyBold.copyWith(
-                          color: danger ? AppColors.rose600 : null)),
+                  Text(
+                    title,
+                    style: T.bodyBold.copyWith(
+                      color: danger ? AppColors.rose600 : null,
+                    ),
+                  ),
                   if (subtitle != null) Text(subtitle!, style: T.s),
                 ],
               ),
             ),
             if (tag != null) ...[
-              Pill(tag!,
-                  bg: AppColors.slate100, fg: AppColors.slate600, fontSize: 10),
+              Pill(
+                tag!,
+                bg: AppColors.slate100,
+                fg: AppColors.slate600,
+                fontSize: 10,
+              ),
               const SizedBox(width: 6),
             ],
             if (!danger)
-              const Icon(LucideIcons.chevronRight,
-                  size: 18, color: AppColors.slate400),
+              const Icon(
+                LucideIcons.chevronRight,
+                size: 18,
+                color: AppColors.slate400,
+              ),
           ],
         ),
       ),
@@ -761,11 +834,12 @@ class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  const EmptyState(
-      {super.key,
-      required this.icon,
-      required this.title,
-      required this.subtitle});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -773,12 +847,14 @@ class EmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 40),
       child: Column(
         children: [
-          IconBox(icon,
-              size: 52,
-              iconSize: 24,
-              radius: 16,
-              bg: AppColors.slate100,
-              fg: AppColors.slate400),
+          IconBox(
+            icon,
+            size: 52,
+            iconSize: 24,
+            radius: 16,
+            bg: AppColors.slate100,
+            fg: AppColors.slate400,
+          ),
           const SizedBox(height: 12),
           Text(title, style: T.bodyBold),
           const SizedBox(height: 2),
@@ -809,17 +885,20 @@ class QtyItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = qty > 0;
     Widget btn(String t, bool filled, VoidCallback onTap) => InkWell(
-          onTap: onTap,
-          child: Container(
-            width: 32,
-            height: 34,
-            alignment: Alignment.center,
-            color: filled ? AppColors.merk600 : Colors.transparent,
-            child: Text(t,
-                style: T.bodyBold.copyWith(
-                    color: filled ? AppColors.putih : AppColors.slate700)),
+      onTap: onTap,
+      child: Container(
+        width: 32,
+        height: 34,
+        alignment: Alignment.center,
+        color: filled ? AppColors.merk600 : Colors.transparent,
+        child: Text(
+          t,
+          style: T.bodyBold.copyWith(
+            color: filled ? AppColors.putih : AppColors.slate700,
           ),
-        );
+        ),
+      ),
+    );
     return AppCard(
       borderColor: active ? AppColors.merk200 : AppColors.slate200,
       padding: const EdgeInsets.all(12),
@@ -833,8 +912,10 @@ class QtyItemRow extends StatelessWidget {
               children: [
                 Text(name, style: T.bodyBold),
                 const SizedBox(height: 2),
-                Text('${rupiah(price)} /kg',
-                    style: T.s.copyWith(color: AppColors.nilai700)),
+                Text(
+                  '${rupiah(price)} /kg',
+                  style: T.s.copyWith(color: AppColors.nilai700),
+                ),
               ],
             ),
           ),
@@ -852,8 +933,10 @@ class QtyItemRow extends StatelessWidget {
                   width: 52,
                   height: 34,
                   child: Center(
-                    child: Text('$qty kg',
-                        style: T.label.copyWith(color: AppColors.slate700)),
+                    child: Text(
+                      '$qty kg',
+                      style: T.label.copyWith(color: AppColors.slate700),
+                    ),
                   ),
                 ),
                 btn('+', active, () => onChanged(qty + 1)),
@@ -877,7 +960,11 @@ class DayPicker extends StatelessWidget {
   ];
   final int selected;
   final ValueChanged<int> onSelected;
-  const DayPicker({super.key, required this.selected, required this.onSelected});
+  const DayPicker({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+  });
 
   /// Label lengkap, mis. "Sab, 4 Okt".
   static String label(int i) => '${days[i].$1}, ${days[i].$2} Okt';
@@ -897,23 +984,30 @@ class DayPicker extends StatelessWidget {
                   color: i == selected ? AppColors.merk600 : AppColors.putih,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: i == selected
-                          ? AppColors.merk600
-                          : AppColors.slate200),
+                    color: i == selected
+                        ? AppColors.merk600
+                        : AppColors.slate200,
+                  ),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(days[i].$1,
-                        style: T.s.copyWith(
-                            color: i == selected
-                                ? AppColors.merk100
-                                : AppColors.slate500)),
-                    Text(days[i].$2,
-                        style: T.m.copyWith(
-                            color: i == selected
-                                ? AppColors.putih
-                                : AppColors.slate900)),
+                    Text(
+                      days[i].$1,
+                      style: T.s.copyWith(
+                        color: i == selected
+                            ? AppColors.merk100
+                            : AppColors.slate500,
+                      ),
+                    ),
+                    Text(
+                      days[i].$2,
+                      style: T.m.copyWith(
+                        color: i == selected
+                            ? AppColors.putih
+                            : AppColors.slate900,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -927,11 +1021,20 @@ class DayPicker extends StatelessWidget {
 
 /// Pelacak status 5 langkah. [current] 1..5; langkah aktif berwarna [activeColor].
 class StatusTracker extends StatelessWidget {
-  static const labels = ['Diajukan', 'Dijadwal', 'Dijemput', 'Ditimbang', 'Selesai'];
+  static const labels = [
+    'Diajukan',
+    'Dijadwal',
+    'Dijemput',
+    'Ditimbang',
+    'Selesai',
+  ];
   final int current;
   final Color activeColor;
-  const StatusTracker(
-      {super.key, required this.current, this.activeColor = AppColors.violet600});
+  const StatusTracker({
+    super.key,
+    required this.current,
+    this.activeColor = AppColors.violet600,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -951,24 +1054,33 @@ class StatusTracker extends StatelessWidget {
                     color: i < current
                         ? AppColors.merk600
                         : i == current
-                            ? activeColor
-                            : AppColors.slate100,
+                        ? activeColor
+                        : AppColors.slate100,
                   ),
                   child: i < current
-                      ? const Icon(LucideIcons.check,
-                          size: 14, color: AppColors.putih)
-                      : Text('$i',
+                      ? const Icon(
+                          LucideIcons.check,
+                          size: 14,
+                          color: AppColors.putih,
+                        )
+                      : Text(
+                          '$i',
                           style: T.label.copyWith(
-                              color: i == current
-                                  ? AppColors.putih
-                                  : AppColors.slate400)),
+                            color: i == current
+                                ? AppColors.putih
+                                : AppColors.slate400,
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 6),
-                Text(labels[i - 1],
-                    style: T.xs.copyWith(
-                        color: i <= current
-                            ? AppColors.slate700
-                            : AppColors.slate400)),
+                Text(
+                  labels[i - 1],
+                  style: T.xs.copyWith(
+                    color: i <= current
+                        ? AppColors.slate700
+                        : AppColors.slate400,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1032,7 +1144,9 @@ class KeyValue extends StatelessWidget {
         children: [
           Text(k, style: T.s),
           const SizedBox(width: 12),
-          Expanded(child: Text(v, textAlign: TextAlign.right, style: T.label)),
+          Expanded(
+            child: Text(v, textAlign: TextAlign.right, style: T.label),
+          ),
         ],
       ),
     );
@@ -1118,25 +1232,32 @@ class AppBottomNav extends StatelessWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 4),
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: i == current
                                   ? AppColors.merk50
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(999),
                             ),
-                            child: Icon(items[i].icon,
-                                size: 22,
-                                color: i == current
-                                    ? AppColors.merk700
-                                    : AppColors.slate500),
+                            child: Icon(
+                              items[i].icon,
+                              size: 22,
+                              color: i == current
+                                  ? AppColors.merk700
+                                  : AppColors.slate500,
+                            ),
                           ),
                           const SizedBox(height: 4),
-                          Text(items[i].label,
-                              style: T.xs.copyWith(
-                                  color: i == current
-                                      ? AppColors.merk700
-                                      : AppColors.slate500)),
+                          Text(
+                            items[i].label,
+                            style: T.xs.copyWith(
+                              color: i == current
+                                  ? AppColors.merk700
+                                  : AppColors.slate500,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1183,21 +1304,28 @@ class VerifiedBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!showText) {
-      return const Icon(LucideIcons.shieldCheck,
-          size: 16, color: AppColors.merk600);
+      return const Icon(
+        LucideIcons.shieldCheck,
+        size: 16,
+        color: AppColors.merk600,
+      );
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-          color: AppColors.merk50, borderRadius: BorderRadius.circular(999)),
+        color: AppColors.merk50,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(LucideIcons.shieldCheck,
-              size: 12, color: AppColors.merk700),
+          const Icon(
+            LucideIcons.shieldCheck,
+            size: 12,
+            color: AppColors.merk700,
+          ),
           const SizedBox(width: 4),
-          Text('Terverifikasi',
-              style: T.xs.copyWith(color: AppColors.merk700)),
+          Text('Terverifikasi', style: T.xs.copyWith(color: AppColors.merk700)),
         ],
       ),
     );
@@ -1231,9 +1359,14 @@ class InitialAvatar extends StatelessWidget {
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: circle ? null : BorderRadius.circular(size * 0.25),
       ),
-      child: Text(text,
-          style: TextStyle(
-              color: fg, fontWeight: FontWeight.w700, fontSize: size * 0.33)),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: fg,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.33,
+        ),
+      ),
     );
   }
 }
@@ -1267,32 +1400,40 @@ class FilterChips extends StatelessWidget {
               child: GestureDetector(
                 onTap: () => onSelected(i),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: i == selected ? AppColors.merk600 : AppColors.putih,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                        color: i == selected
-                            ? AppColors.merk600
-                            : AppColors.slate200),
+                      color: i == selected
+                          ? AppColors.merk600
+                          : AppColors.slate200,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (icons[i] != null) ...[
-                        Icon(icons[i],
-                            size: 14,
-                            color: i == selected
-                                ? AppColors.putih
-                                : AppColors.slate600),
+                        Icon(
+                          icons[i],
+                          size: 14,
+                          color: i == selected
+                              ? AppColors.putih
+                              : AppColors.slate600,
+                        ),
                         const SizedBox(width: 6),
                       ],
-                      Text(items[i],
-                          style: T.label.copyWith(
-                              color: i == selected
-                                  ? AppColors.putih
-                                  : AppColors.slate600)),
+                      Text(
+                        items[i],
+                        style: T.label.copyWith(
+                          color: i == selected
+                              ? AppColors.putih
+                              : AppColors.slate600,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1372,39 +1513,50 @@ class StepIndicator extends StatelessWidget {
     for (int i = 1; i <= labels.length; i++) {
       final done = i < current;
       final active = i == current;
-      parts.add(Container(
-        width: 24,
-        height: 24,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: done
-              ? AppColors.merk100
-              : active
-                  ? AppColors.merk600
-                  : AppColors.slate100,
+      parts.add(
+        Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done
+                ? AppColors.merk100
+                : active
+                ? AppColors.merk600
+                : AppColors.slate100,
+          ),
+          child: done
+              ? const Icon(
+                  LucideIcons.check,
+                  size: 14,
+                  color: AppColors.merk700,
+                )
+              : Text(
+                  '$i',
+                  style: T.label.copyWith(
+                    color: active ? AppColors.putih : AppColors.slate400,
+                  ),
+                ),
         ),
-        child: done
-            ? const Icon(LucideIcons.check, size: 14, color: AppColors.merk700)
-            : Text('$i',
-                style: T.label.copyWith(
-                    color: active ? AppColors.putih : AppColors.slate400)),
-      ));
+      );
       if (active) {
         parts.add(const SizedBox(width: 6));
         parts.add(Text(labels[i - 1], style: T.label));
       }
       if (i < labels.length) {
         parts.add(const SizedBox(width: 6));
-        parts.add(Expanded(
-          child: Container(
-            height: 2,
-            decoration: BoxDecoration(
-              color: i < current ? AppColors.merk500 : AppColors.slate200,
-              borderRadius: BorderRadius.circular(1),
+        parts.add(
+          Expanded(
+            child: Container(
+              height: 2,
+              decoration: BoxDecoration(
+                color: i < current ? AppColors.merk500 : AppColors.slate200,
+                borderRadius: BorderRadius.circular(1),
+              ),
             ),
           ),
-        ));
+        );
         parts.add(const SizedBox(width: 6));
       }
     }
@@ -1439,8 +1591,10 @@ class InfoBox extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration:
-          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1508,8 +1662,11 @@ class RequestCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Icon(LucideIcons.calendar,
-                  size: 14, color: AppColors.slate500),
+              const Icon(
+                LucideIcons.calendar,
+                size: 14,
+                color: AppColors.slate500,
+              ),
               const SizedBox(width: 6),
               Text(schedule, style: T.s),
             ],
@@ -1521,8 +1678,10 @@ class RequestCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(summary, style: T.s.copyWith(color: AppColors.slate600)),
-              Text(amount,
-                  style: T.bodyBold.copyWith(color: AppColors.nilai700)),
+              Text(
+                amount,
+                style: T.bodyBold.copyWith(color: AppColors.nilai700),
+              ),
             ],
           ),
         ],

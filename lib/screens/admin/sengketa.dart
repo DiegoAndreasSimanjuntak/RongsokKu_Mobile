@@ -79,6 +79,7 @@ class _SengketaScreenState extends State<SengketaScreen> {
         estimatedTotal: request.estimatedTotal,
         finalWeight: request.finalWeight,
         finalTotal: total,
+        photoImage: request.photoImage,
       );
 
   @override

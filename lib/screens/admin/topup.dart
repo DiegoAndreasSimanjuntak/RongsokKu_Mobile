@@ -111,6 +111,7 @@ class _TopupScreenState extends State<TopupScreen> {
           sender: t.pengirim,
           status: hasil.name,
           note: t.catatan,
+          proofImage: t.bukti,
         ),
       );
       if (!mounted) return;
@@ -220,6 +221,11 @@ class _PendingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final proofUri = t.bukti.isEmpty
+        ? null
+        : t.id == null
+        ? DatabaseService.instance.resolveUploadUri(t.bukti)
+        : DatabaseService.instance.privateMediaUri('topup_proof', t.id!);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,10 +251,12 @@ class _PendingCard extends StatelessWidget {
           Text(t.nominal, style: T.xl.copyWith(color: AppColors.nilai700)),
           const SizedBox(height: 10),
           const Sep(),
-          const _KV('Rekening tujuan', 'BCA 123 456 7890 · RongsokKu'),
+          const _KV(
+            'Rekening tujuan',
+            'Konfirmasi rekening resmi kepada admin',
+          ),
           _KV('Pengirim', t.pengirim),
           const SizedBox(height: 6),
-          // Bukti transfer
           Container(
             height: 132,
             width: double.infinity,
@@ -256,26 +264,52 @@ class _PendingCard extends StatelessWidget {
               color: AppColors.slate100,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  LucideIcons.receipt,
-                  size: 28,
-                  color: AppColors.slate400,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  t.bukti.isEmpty ? 'Bukti transfer belum diunggah' : t.bukti,
-                  style: T.s.copyWith(color: AppColors.slate600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Ketuk untuk memperbesar',
-                  style: T.xs.copyWith(color: AppColors.merk700),
-                ),
-              ],
-            ),
+            child: proofUri == null
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          LucideIcons.receipt,
+                          size: 28,
+                          color: AppColors.slate400,
+                        ),
+                        SizedBox(height: 6),
+                        Text('Bukti transfer belum diunggah'),
+                      ],
+                    ),
+                  )
+                : InkWell(
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => Dialog(
+                        child: InteractiveViewer(
+                          child: Image.network(
+                            proofUri.toString(),
+                            headers:
+                                DatabaseService.instance.privateMediaHeaders,
+                            errorBuilder: (_, _, _) => const Padding(
+                              padding: EdgeInsets.all(20),
+                              child: Text('Bukti transfer tidak dapat dimuat.'),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        proofUri.toString(),
+                        width: double.infinity,
+                        height: 132,
+                        fit: BoxFit.cover,
+                        headers: DatabaseService.instance.privateMediaHeaders,
+                        errorBuilder: (_, _, _) => const Center(
+                          child: Text('Gagal memuat bukti transfer.'),
+                        ),
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(height: 14),
           Row(

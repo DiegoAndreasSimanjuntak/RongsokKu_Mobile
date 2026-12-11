@@ -14,6 +14,7 @@ import 'screens/warga/rincian.dart';
 import 'screens/warga/dampak.dart';
 import 'screens/warga/profil.dart';
 import 'screens/warga/permintaan.dart';
+import 'screens/warga/shell.dart' show wargaRouteObserver;
 import 'screens/pengepul/dashboard.dart';
 import 'screens/pengepul/masuk.dart';
 import 'screens/pengepul/terbuka.dart';
@@ -21,6 +22,7 @@ import 'screens/pengepul/timbang.dart';
 import 'screens/pengepul/dompet.dart';
 import 'screens/pengepul/menu.dart';
 import 'screens/pengepul/lapak.dart';
+import 'screens/pengepul/verification_gate.dart';
 import 'screens/admin/dashboard.dart';
 import 'screens/admin/verifikasi.dart';
 import 'screens/admin/sengketa.dart';
@@ -42,6 +44,7 @@ class RongsokKuApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       initialRoute: R.beranda,
+      navigatorObservers: [wargaRouteObserver],
       routes: {
         R.beranda: (_) => const BerandaScreen(),
         R.masuk: (_) => const MasukScreen(),
@@ -61,15 +64,19 @@ class RongsokKuApp extends StatelessWidget {
         R.wPermintaan: (_) => const PermintaanListScreen(),
         R.wPermintaanDetail: (_) => const PermintaanDetailScreen(),
         R.wPermintaanEdit: (_) => const PermintaanEditScreen(),
-        R.pDash: (_) => const PengepulDashboard(),
-        R.pMasuk: (_) => const PengepulMasuk(),
-        R.terbuka: (_) => const TerbukaScreen(),
-        R.timbang: (_) => const TimbangScreen(),
-        R.dompet: (_) => const DompetScreen(),
+        R.pDash: (_) =>
+            const PengepulVerificationGate(child: PengepulDashboard()),
+        R.pMasuk: (_) => const PengepulVerificationGate(child: PengepulMasuk()),
+        R.terbuka: (_) =>
+            const PengepulVerificationGate(child: TerbukaScreen()),
+        R.timbang: (_) =>
+            const PengepulVerificationGate(child: TimbangScreen()),
+        R.dompet: (_) => const PengepulVerificationGate(child: DompetScreen()),
         R.pMenu: (_) => const PengepulMenuScreen(),
         R.lapak: (_) => const LapakScreen(),
         R.lapakEdit: (_) => const EditLapakScreen(),
-        R.hargaBeli: (_) => const HargaBeliFormScreen(),
+        R.hargaBeli: (_) =>
+            const PengepulVerificationGate(child: HargaBeliFormScreen()),
         R.adDash: (_) => const AdminDashboard(),
         R.verif: (_) => const VerifikasiScreen(),
         R.sengketa: (_) => const SengketaScreen(),
