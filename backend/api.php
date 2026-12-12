@@ -1579,10 +1579,12 @@ function handle_resolve_dispute(PDO $pdo, int $id, array $body): never
 
 function handle_pickup_action(PDO $pdo, int $id, string $action, array $user, array $body): never
 {
+    $collectorId = 0;
     if ($action === 'accept' || $action === 'reject' || $action === 'pickup' || $action === 'weigh') {
         $collector = $action === 'accept' || $action === 'pickup' || $action === 'weigh'
             ? require_verified_collector($pdo, $user)
             : current_collector($pdo, $user);
+        $collectorId = (int)$collector['id'];
     }
     if ($action === 'cancel' || $action === 'confirm' || $action === 'dispute') {
         require_role($user, 'warga');
@@ -1642,7 +1644,6 @@ function handle_pickup_action(PDO $pdo, int $id, string $action, array $user, ar
         }
 
         if ($action === 'accept') {
-            $collectorId = (int)$collector['id'];
             if ($request['status'] !== 'menunggu') {
                 $pdo->rollBack();
                 respond(409, ['success' => false, 'message' => 'Permintaan sudah diambil atau tidak lagi tersedia.']);
@@ -1662,7 +1663,7 @@ function handle_pickup_action(PDO $pdo, int $id, string $action, array $user, ar
         } elseif ($action === 'reject' || $action === 'cancel') {
             $reason = require_nonempty_string($body, 'reason', 'Alasan pembatalan wajib diisi.');
             if ($action === 'reject') {
-                if ($request['collector_id'] === null || (int)$request['collector_id'] !== (int)$collector['id']) {
+                if ($request['collector_id'] === null || (int)$request['collector_id'] !== $collectorId) {
                     $pdo->rollBack();
                     respond(403, ['success' => false, 'message' => 'Tidak berhak menolak permintaan ini.']);
                 }
@@ -1687,7 +1688,7 @@ function handle_pickup_action(PDO $pdo, int $id, string $action, array $user, ar
             );
             $update->execute([$reason, $cancelledBy, $id]);
         } elseif ($action === 'pickup') {
-            if ((int)$request['collector_id'] !== (int)$collector['id']) {
+            if ((int)$request['collector_id'] !== $collectorId) {
                 $pdo->rollBack();
                 respond(403, ['success' => false, 'message' => 'Tidak berhak menjemput permintaan ini.']);
             }
@@ -1700,7 +1701,7 @@ function handle_pickup_action(PDO $pdo, int $id, string $action, array $user, ar
             );
             $update->execute([$id]);
         } elseif ($action === 'weigh') {
-            if ((int)$request['collector_id'] !== (int)$collector['id']) {
+            if ((int)$request['collector_id'] !== $collectorId) {
                 $pdo->rollBack();
                 respond(403, ['success' => false, 'message' => 'Tidak berhak menimbang permintaan ini.']);
             }
