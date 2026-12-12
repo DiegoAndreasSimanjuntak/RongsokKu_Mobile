@@ -5,6 +5,10 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/barang_model.dart';
 import '../../services/database_service.dart';
+import '../../models/material_price_history_model.dart';
+import '../../models/market_stats_model.dart';
+import '../../utils/market_metrics.dart';
+import '../warga/shell.dart' show wargaRouteObserver;
 
 class BerandaScreen extends StatelessWidget {
   const BerandaScreen({super.key});
@@ -22,9 +26,23 @@ class _BerandaContent extends StatefulWidget {
   State<_BerandaContent> createState() => _BerandaContentState();
 }
 
-class _BerandaContentState extends State<_BerandaContent> {
+class _BerandaContentState extends State<_BerandaContent> with RouteAware {
   List<BarangModel> _indeks = [];
+  List<MaterialPriceHistoryModel> _history = [];
+  MarketStatsModel? _stats;
   bool _loading = true;
+  PageRoute<dynamic>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && route != _route) {
+      if (_route != null) wargaRouteObserver.unsubscribe(this);
+      _route = route;
+      wargaRouteObserver.subscribe(this, route);
+    }
+  }
 
   @override
   void initState() {
@@ -34,10 +52,19 @@ class _BerandaContentState extends State<_BerandaContent> {
 
   Future<void> _muatHarga() async {
     try {
-      final items = await DatabaseService.instance.getBarang();
+      final result = await Future.wait([
+        DatabaseService.instance.getBarang(),
+        DatabaseService.instance.getPriceHistory(days: 35),
+        DatabaseService.instance.getMarketStats(),
+      ]);
+      final items = result[0] as List<BarangModel>;
+      final history = result[1] as List<MaterialPriceHistoryModel>;
+      final stats = result[2] as MarketStatsModel;
       if (!mounted) return;
       setState(() {
         _indeks = items.take(3).toList();
+        _history = history;
+        _stats = stats;
         _loading = false;
       });
     } catch (error) {
@@ -48,7 +75,17 @@ class _BerandaContentState extends State<_BerandaContent> {
   }
 
   @override
+  void didPopNext() => _muatHarga();
+
+  @override
+  void dispose() {
+    wargaRouteObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final stats = _stats;
     return Scaffold(
       backgroundColor: AppColors.putih,
       body: SafeArea(
@@ -104,7 +141,7 @@ class _BerandaContentState extends State<_BerandaContent> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Harga diperbarui dari transaksi nyata',
+                          'Indeks harga acuan terbaru',
                           style: T.xs.copyWith(color: AppColors.merk800),
                         ),
                       ],
@@ -157,16 +194,31 @@ class _BerandaContentState extends State<_BerandaContent> {
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
               child: Column(
                 children: [
-                  const Row(
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: _Stat('12.480 kg', 'diselamatkan dari TPA'),
+                        child: _Stat(
+                          stats == null
+                              ? '—'
+                              : '${stats.totalKgSaved.toStringAsFixed(0)} kg',
+                          'diselamatkan dari TPA',
+                        ),
                       ),
                       SizedBox(width: 12),
-                      Expanded(child: _Stat('420', 'transaksi selesai')),
+                      Expanded(
+                        child: _Stat(
+                          stats?.completedTransactions.toString() ?? '—',
+                          'transaksi selesai',
+                        ),
+                      ),
                       SizedBox(width: 12),
-                      Expanded(child: _Stat('8', 'pengepul terverifikasi')),
+                      Expanded(
+                        child: _Stat(
+                          stats?.verifiedCollectors.toString() ?? '—',
+                          'pengepul terverifikasi',
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -188,7 +240,7 @@ class _BerandaContentState extends State<_BerandaContent> {
                                     ),
                                   ),
                                   Text(
-                                    'Dari transaksi 30 hari terakhir',
+                                    'Perubahan dari riwayat harga',
                                     style: T.s,
                                   ),
                                 ],
@@ -223,7 +275,14 @@ class _BerandaContentState extends State<_BerandaContent> {
                           const SizedBox(height: 12),
                           const Sep(),
                           const SizedBox(height: 12),
-                          _IndeksRow(it),
+                          _IndeksRow(
+                            it,
+                            weeklyChangePercent: weeklyPriceChangePercent(
+                              _history
+                                  .where((point) => point.materialId == it.id)
+                                  .toList(),
+                            ),
+                          ),
                         ],
                       ],
                     ),
@@ -240,7 +299,8 @@ class _BerandaContentState extends State<_BerandaContent> {
 
 class _IndeksRow extends StatelessWidget {
   final BarangModel data;
-  const _IndeksRow(this.data);
+  final double? weeklyChangePercent;
+  const _IndeksRow(this.data, {required this.weeklyChangePercent});
 
   @override
   Widget build(BuildContext context) {
@@ -261,7 +321,10 @@ class _IndeksRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(rupiah(data.indexPrice), style: T.bodyBold),
-            TrendText(0),
+            if (weeklyChangePercent == null)
+              Text('Belum ada data', style: T.xs)
+            else
+              TrendText(weeklyChangePercent!),
           ],
         ),
       ],

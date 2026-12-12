@@ -4,7 +4,10 @@ import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/pengepul_model.dart';
+import '../../models/barang_model.dart';
 import '../../services/database_service.dart';
+import '../../models/harga_pengepul_model.dart';
+import '../../utils/market_metrics.dart';
 
 class CariScreen extends StatefulWidget {
   const CariScreen({super.key});
@@ -14,8 +17,10 @@ class CariScreen extends StatefulWidget {
 }
 
 class _CariScreenState extends State<CariScreen> {
-  int _filter = 1; // "Terdekat" aktif
+  int _filter = 0;
   List<PengepulModel> _pengepul = [];
+  List<HargaPengepulModel> _prices = [];
+  Map<int, int> _indexPrices = {};
   bool _loading = true;
 
   @override
@@ -26,12 +31,24 @@ class _CariScreenState extends State<CariScreen> {
 
   Future<void> _muat() async {
     try {
-      final items = await DatabaseService.instance.getPengepul(
-        filters: const {'is_verified': '1'},
-      );
+      final result = await Future.wait([
+        DatabaseService.instance.getPengepul(
+          filters: const {'is_verified': '1'},
+        ),
+        DatabaseService.instance.getHargaPengepul(),
+        DatabaseService.instance.getBarang(),
+      ]);
+      final items = result[0] as List<PengepulModel>;
+      final prices = result[1] as List<HargaPengepulModel>;
+      final materials = result[2] as List<BarangModel>;
       if (!mounted) return;
       setState(() {
         _pengepul = items;
+        _prices = prices;
+        _indexPrices = {
+          for (final material in materials)
+            if (material.id != null) material.id!: material.indexPrice,
+        };
         _loading = false;
       });
     } catch (error) {
@@ -43,6 +60,17 @@ class _CariScreenState extends State<CariScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final mode = switch (_filter) {
+      1 => CollectorSortMode.highestPrice,
+      2 => CollectorSortMode.rating,
+      _ => CollectorSortMode.nearest,
+    };
+    final ranked = rankCollectors(
+      collectors: _pengepul,
+      prices: _prices,
+      indexPrices: _indexPrices,
+      mode: mode,
+    );
     return Scaffold(
       appBar: subBar(
         'Cari Pengepul',
@@ -78,9 +106,8 @@ class _CariScreenState extends State<CariScreen> {
           ),
           const SizedBox(height: 14),
           FilterChips(
-            items: const ['Saring', 'Terdekat', 'Harga tertinggi', 'Rating'],
+            items: const ['Terdekat', 'Harga tertinggi', 'Rating'],
             selected: _filter,
-            icons: const {0: LucideIcons.slidersHorizontal},
             onSelected: (i) => setState(() => _filter = i),
           ),
           const SizedBox(height: 16),
@@ -95,19 +122,25 @@ class _CariScreenState extends State<CariScreen> {
               title: 'Belum ada lapak terverifikasi',
               subtitle: 'Pengepul yang tersedia akan muncul di sini.',
             ),
-          for (final p in _pengepul)
+          for (final listing in ranked)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: AppCard(
-                onTap: () =>
-                    Navigator.pushNamed(context, R.detail, arguments: p),
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  R.detail,
+                  arguments: listing.collector,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        InitialAvatar(_inisial(p.name), size: 44),
+                        InitialAvatar(
+                          _inisial(listing.collector.name),
+                          size: 44,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -117,7 +150,7 @@ class _CariScreenState extends State<CariScreen> {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      p.name,
+                                      listing.collector.name,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w800,
                                         fontSize: 15,
@@ -138,7 +171,7 @@ class _CariScreenState extends State<CariScreen> {
                                   ),
                                   const SizedBox(width: 2),
                                   Text(
-                                    '${p.distanceKm.toStringAsFixed(1)} km  ',
+                                    '${listing.collector.distanceKm.toStringAsFixed(1)} km  ',
                                     style: const TextStyle(
                                       color: AppColors.inkMuted,
                                       fontSize: 12.5,
@@ -151,7 +184,7 @@ class _CariScreenState extends State<CariScreen> {
                                   ),
                                   const SizedBox(width: 2),
                                   Text(
-                                    '${p.rating.toStringAsFixed(1)} · ${p.transactionCount} transaksi',
+                                    '${listing.collector.rating.toStringAsFixed(1)} · ${listing.collector.transactionCount} transaksi',
                                     style: const TextStyle(
                                       color: AppColors.inkMuted,
                                       fontSize: 12.5,
@@ -164,12 +197,19 @@ class _CariScreenState extends State<CariScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      listing.averageIndexPercent == null
+                          ? 'Harga rata-rata belum tersedia'
+                          : 'Harga rata-rata ${listing.averageIndexPercent!.toStringAsFixed(0)}% dari indeks',
+                      style: T.s.copyWith(color: AppColors.slate600),
+                    ),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final t in p.acceptedCategories)
+                        for (final t in listing.collector.acceptedCategories)
                           Pill(
                             t,
                             bg: AppColors.slate100,
@@ -184,19 +224,19 @@ class _CariScreenState extends State<CariScreen> {
                         Icon(
                           Icons.circle,
                           size: 8,
-                          color: p.isOpen
+                          color: listing.collector.isOpen
                               ? AppColors.emerald
                               : AppColors.inkMuted,
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          p.isOpen
-                              ? 'Buka · ${p.openTime}–${p.closeTime}'
+                          listing.collector.isOpen
+                              ? 'Buka · ${listing.collector.openTime}–${listing.collector.closeTime}'
                               : 'Tutup sementara',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: p.isOpen
+                            color: listing.collector.isOpen
                                 ? AppColors.emerald
                                 : AppColors.inkMuted,
                           ),

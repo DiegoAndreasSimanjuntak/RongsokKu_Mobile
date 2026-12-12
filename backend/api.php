@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/collector_metrics.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -538,6 +539,42 @@ function handle_stats(PDO $pdo): never
                 AS pengepul_terverifikasi"
     );
     respond(200, ['success' => true, 'data' => $statement->fetch()]);
+}
+
+function handle_collector_metrics(PDO $pdo, int $collectorId, ?array $user): never
+{
+    $collectorQuery = $pdo->prepare(
+        'SELECT id, user_id, is_verified FROM collectors WHERE id = ?'
+    );
+    $collectorQuery->execute([$collectorId]);
+    $collector = $collectorQuery->fetch();
+    if (!$collector) {
+        respond(404, ['success' => false, 'message' => 'Lapak tidak ditemukan.']);
+    }
+    $isOwner = (int)$collector['user_id'] === (int)($user['id'] ?? 0);
+    $isAdmin = ($user['role'] ?? '') === 'admin';
+    if ((int)$collector['is_verified'] !== 1 && !$isOwner && !$isAdmin) {
+        respond(404, ['success' => false, 'message' => 'Lapak tidak ditemukan.']);
+    }
+
+    $requestQuery = $pdo->prepare(
+        'SELECT id, pickup_date, time_slot, picked_at, scheduled_at, status, cancelled_by '
+        . 'FROM pickup_requests WHERE collector_id = ?'
+    );
+    $requestQuery->execute([$collectorId]);
+    $requests = $requestQuery->fetchAll();
+
+    $disputeQuery = $pdo->prepare(
+        'SELECT disputes.request_id, disputes.resolution, disputes.status '
+        . 'FROM disputes JOIN pickup_requests '
+        . 'ON pickup_requests.id = disputes.request_id '
+        . 'WHERE pickup_requests.collector_id = ?'
+    );
+    $disputeQuery->execute([$collectorId]);
+    respond(200, [
+        'success' => true,
+        'data' => calculate_collector_metrics($requests, $disputeQuery->fetchAll()),
+    ]);
 }
 
 function handle_get(PDO $pdo, string $resource, ?array $user, ?int $id): never
@@ -2025,6 +2062,13 @@ function handle_api_request(PDO $pdo, array &$uploadedImagePaths): never
     $publicRegistration = $resource === 'users' && $method === 'POST' && $action === '';
     $user = $publicGet ? current_user($pdo) : null;
     if (!$publicGet && !$publicRegistration) $user = require_auth($pdo);
+
+    if ($resource === 'collectors' && $method === 'GET' && $action === 'metrics') {
+        if ($id === null) {
+            respond(422, ['success' => false, 'message' => 'ID lapak tidak valid.']);
+        }
+        handle_collector_metrics($pdo, $id, $user);
+    }
 
     if ($resource === 'users' && $method === 'POST' && $action === 'deactivate') {
         if ($id === null) respond(422, ['success' => false, 'message' => 'ID akun tidak valid.']);

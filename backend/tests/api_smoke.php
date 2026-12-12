@@ -297,6 +297,34 @@ try {
         !array_key_exists('ktp_image', $publicCollector)
             && !array_key_exists('shop_image', $publicCollector),
     );
+    $collectorMetrics = api_request(
+        'GET',
+        'collectors',
+        ['action' => 'metrics', 'id' => $primaryCollectorId],
+    );
+    check_status('GET metrik lapak publik', $collectorMetrics, 200);
+    $metricsData = response_data($collectorMetrics);
+    check_case(
+        'Respons metrik berisi tiga ukuran rekam jejak',
+        array_key_exists('punctuality_rate', $metricsData)
+            && array_key_exists('acceptance_rate', $metricsData)
+            && array_key_exists('price_compliance_rate', $metricsData),
+    );
+    $metricRates = [
+        $metricsData['punctuality_rate'] ?? null,
+        $metricsData['acceptance_rate'] ?? null,
+        $metricsData['price_compliance_rate'] ?? null,
+    ];
+    check_case(
+        'Nilai metrik berada di rentang persentase atau null',
+        count($metricRates) === 3
+            && array_reduce(
+                $metricRates,
+                static fn(bool $valid, mixed $rate): bool => $valid
+                    && ($rate === null || (is_numeric($rate) && $rate >= 0 && $rate <= 100)),
+                true,
+            ),
+    );
 
     foreach (['users', 'addresses', 'pickup_requests', 'transactions', 'topups', 'disputes'] as $resource) {
         check_status(

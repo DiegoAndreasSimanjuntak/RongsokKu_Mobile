@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../models/barang_model.dart';
 import '../../models/harga_pengepul_model.dart';
+import '../../models/collector_metrics_model.dart';
 import '../../models/pengepul_model.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
@@ -19,6 +20,7 @@ class _DetailScreenState extends State<DetailScreen> {
   PengepulModel? _collector;
   List<BarangModel> _materials = [];
   List<HargaPengepulModel> _prices = [];
+  CollectorMetricsModel? _metrics;
   bool _loading = true;
   bool _initialized = false;
 
@@ -41,12 +43,14 @@ class _DetailScreenState extends State<DetailScreen> {
           filters: {'collector_id': '${collector!.id}'},
         ),
         DatabaseService.instance.getBarang(),
+        DatabaseService.instance.getCollectorMetrics(collector.id!),
       ]);
       if (!mounted) return;
       setState(() {
         _collector = collector;
         _prices = result[0] as List<HargaPengepulModel>;
         _materials = result[1] as List<BarangModel>;
+        _metrics = result[2] as CollectorMetricsModel;
         _loading = false;
       });
     } catch (error) {
@@ -139,6 +143,38 @@ class _DetailScreenState extends State<DetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                if (_metrics != null)
+                  AppCard(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Rekam jejak objektif',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _MetricBar(
+                          label: 'Ketepatan waktu',
+                          percent: _metrics!.punctualityRate,
+                        ),
+                        const SizedBox(height: 14),
+                        _MetricBar(
+                          label: 'Tingkat penerimaan',
+                          percent: _metrics!.acceptanceRate,
+                        ),
+                        const SizedBox(height: 14),
+                        _MetricBar(
+                          label: 'Kepatuhan harga',
+                          percent: _metrics!.priceComplianceRate,
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_metrics != null) const SizedBox(height: 14),
                 // Informasi lapak
                 AppCard(
                   padding: const EdgeInsets.all(18),
@@ -369,6 +405,43 @@ class _Stat extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
+
+class _MetricBar extends StatelessWidget {
+  final String label;
+  final double? percent;
+  const _MetricBar({required this.label, required this.percent});
+
+  @override
+  Widget build(BuildContext context) {
+    final value = percent?.clamp(0.0, 100.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: T.label)),
+            Text(
+              percent == null
+                  ? 'Belum ada data'
+                  : '${percent!.toStringAsFixed(0)}%',
+              style: T.s,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: value == null ? 0 : value / 100,
+            minHeight: 8,
+            backgroundColor: AppColors.slate100,
+            color: AppColors.merk600,
+          ),
         ),
       ],
     );

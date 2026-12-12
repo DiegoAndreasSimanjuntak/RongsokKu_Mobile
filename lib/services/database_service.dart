@@ -5,7 +5,10 @@ import 'package:http/http.dart' as http;
 
 import '../models/address_model.dart';
 import '../models/barang_model.dart';
+import '../models/collector_metrics_model.dart';
 import '../models/harga_pengepul_model.dart';
+import '../models/market_stats_model.dart';
+import '../models/material_price_history_model.dart';
 import '../models/pengepul_model.dart';
 import '../models/riwayat_transaksi_model.dart';
 import '../models/sengketa_model.dart';
@@ -234,6 +237,32 @@ class DatabaseService {
   Future<List<BarangModel>> getBarang({
     Map<String, String> filters = const {},
   }) => _list('materials', BarangModel.fromMap, filters: filters);
+  Future<List<MaterialPriceHistoryModel>> getPriceHistory({
+    int? materialId,
+    int? days,
+  }) => _list(
+    'material_price_history',
+    MaterialPriceHistoryModel.fromMap,
+    filters: {
+      if (materialId != null) 'material_id': '$materialId',
+      if (days != null) 'days': '$days',
+    },
+  );
+  Future<MarketStatsModel> getMarketStats() => _request(
+    () => http.get(_uri('stats'), headers: privateMediaHeaders),
+    MarketStatsModel.fromMap,
+  );
+  Future<CollectorMetricsModel> getCollectorMetrics(int collectorId) =>
+      _request(
+        () => http.get(
+          _uri(
+            'collectors',
+            query: {'action': 'metrics', 'id': '$collectorId'},
+          ),
+          headers: privateMediaHeaders,
+        ),
+        CollectorMetricsModel.fromMap,
+      );
   Future<BarangModel> createBarang(BarangModel item) =>
       _create('materials', item.toMap(), BarangModel.fromMap);
   Future<BarangModel> updateBarang(int id, BarangModel item) =>

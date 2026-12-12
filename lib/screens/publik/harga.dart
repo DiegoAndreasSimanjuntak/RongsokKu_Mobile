@@ -4,6 +4,9 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/barang_model.dart';
 import '../../services/database_service.dart';
+import '../../models/material_price_history_model.dart';
+import '../../models/market_stats_model.dart';
+import '../../utils/market_metrics.dart';
 
 class HargaScreen extends StatefulWidget {
   const HargaScreen({super.key});
@@ -16,6 +19,8 @@ class _HargaScreenState extends State<HargaScreen> {
   int _filter = 0;
   String _cari = '';
   List<BarangModel> _data = [];
+  List<MaterialPriceHistoryModel> _history = [];
+  MarketStatsModel? _stats;
   bool _loading = true;
 
   List<String> get _filters {
@@ -32,10 +37,19 @@ class _HargaScreenState extends State<HargaScreen> {
 
   Future<void> _muat() async {
     try {
-      final items = await DatabaseService.instance.getBarang();
+      final result = await Future.wait([
+        DatabaseService.instance.getBarang(),
+        DatabaseService.instance.getPriceHistory(days: 35),
+        DatabaseService.instance.getMarketStats(),
+      ]);
+      final items = result[0] as List<BarangModel>;
+      final history = result[1] as List<MaterialPriceHistoryModel>;
+      final stats = result[2] as MarketStatsModel;
       if (!mounted) return;
       setState(() {
         _data = items;
+        _history = history;
+        _stats = stats;
         _loading = false;
         _filter = 0;
       });
@@ -48,6 +62,18 @@ class _HargaScreenState extends State<HargaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final averageChange = averageWeeklyPriceChangePercent(_history);
+    final sparklinePoints = averageIndexHistory(_history);
+    final trendColor = averageChange == null || averageChange == 0
+        ? AppColors.merk50
+        : averageChange > 0
+        ? AppColors.nilai500
+        : AppColors.rose100;
+    final trendIcon = averageChange == null || averageChange == 0
+        ? LucideIcons.minus
+        : averageChange > 0
+        ? LucideIcons.trendingUp
+        : LucideIcons.trendingDown;
     final shown = _data.where((item) {
       final categoryMatches =
           _filter == 0 || item.category == _filters[_filter];
@@ -59,7 +85,7 @@ class _HargaScreenState extends State<HargaScreen> {
       groups.putIfAbsent(item.category, () => []).add(item);
     }
     return Scaffold(
-      appBar: subBar('Pusat Harga', 'Indeks dari transaksi 30 hari terakhir'),
+      appBar: subBar('Pusat Harga', 'Indeks acuan dan perubahan mingguan'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -93,15 +119,15 @@ class _HargaScreenState extends State<HargaScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            LucideIcons.trendingUp,
-                            size: 12,
-                            color: AppColors.merk50,
-                          ),
+                          Icon(trendIcon, size: 12, color: trendColor),
                           const SizedBox(width: 4),
                           Text(
-                            '+1,4%',
-                            style: T.xs.copyWith(color: AppColors.merk50),
+                            averageChange == null
+                                ? 'Belum ada data'
+                                : averageChange == 0
+                                ? 'stabil'
+                                : '${averageChange > 0 ? '+' : '−'}${averageChange.abs().toStringAsFixed(1).replaceAll('.', ',')}%',
+                            style: T.xs.copyWith(color: trendColor),
                           ),
                         ],
                       ),
@@ -110,25 +136,12 @@ class _HargaScreenState extends State<HargaScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '21 jenis rongsok · 420 transaksi',
+                  '${_data.length} jenis rongsok · ${_stats?.completedTransactions.toString() ?? '—'} transaksi',
                   style: T.m.copyWith(color: AppColors.putih),
                 ),
                 const SizedBox(height: 10),
-                const Sparkline(
-                  points: [
-                    3,
-                    3.4,
-                    3.1,
-                    3.8,
-                    3.6,
-                    4.2,
-                    4,
-                    4.6,
-                    4.4,
-                    5,
-                    4.9,
-                    5.4,
-                  ],
+                Sparkline(
+                  points: sparklinePoints,
                   color: AppColors.nilai500,
                   height: 36,
                 ),
@@ -202,7 +215,15 @@ class _HargaScreenState extends State<HargaScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(rupiah(it.indexPrice), style: T.bodyBold),
-                              TrendText(0),
+                              _PriceTrend(
+                                percent: weeklyPriceChangePercent(
+                                  _history
+                                      .where(
+                                        (point) => point.materialId == it.id,
+                                      )
+                                      .toList(),
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -217,5 +238,18 @@ class _HargaScreenState extends State<HargaScreen> {
         ],
       ),
     );
+  }
+}
+
+class _PriceTrend extends StatelessWidget {
+  final double? percent;
+  const _PriceTrend({required this.percent});
+
+  @override
+  Widget build(BuildContext context) {
+    if (percent == null) {
+      return Text('Belum ada data', style: T.xs);
+    }
+    return TrendText(percent!);
   }
 }

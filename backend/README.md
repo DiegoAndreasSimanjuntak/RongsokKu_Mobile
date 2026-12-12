@@ -126,11 +126,22 @@ Examples:
 
 ```text
 GET    /api.php?resource=materials
+GET    /api.php?resource=material_price_history&material_id=1&days=35
+GET    /api.php?resource=stats
+GET    /api.php?resource=collectors&action=metrics&id=1
 POST   /api.php?resource=materials
 PUT    /api.php?resource=materials&id=1
 DELETE /api.php?resource=materials&id=1
 POST   /api.php?resource=auth&action=login
 ```
+
+Collector metrics are computed from pickup timestamps and outcomes. Punctuality
+uses requests with `picked_at`; acceptance uses scheduled requests and
+collector-cancelled requests; price compliance uses requests in `ditimbang` or
+`selesai`. The current dispute decisions use free-text `resolution` values, so
+`Pakai harga awal` is the explicit warga-favorable outcome; `Pakai hasil
+timbang` and `Kompromi` are not counted as warga wins. A metric is `null` when
+its denominator has no samples.
 
 An admin resolves a dispute with
 `POST /api.php?resource=disputes&action=resolve&id=...`. The JSON body contains
