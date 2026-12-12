@@ -4,7 +4,6 @@ import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/transaksi_model.dart';
-import '../../models/riwayat_transaksi_model.dart';
 import '../../models/sengketa_model.dart';
 import '../../services/database_service.dart';
 import '../../widgets/sengketa_status_info.dart';
@@ -692,13 +691,11 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
       toast(context, 'ID permintaan tidak tersedia');
       return;
     }
-    final cancelled = p.copy()
-      ..status = StatusP.dibatalkan
-      ..alasan = _alasan[pilih];
     try {
-      final saved = await DatabaseService.instance.updateTransaksi(
+      final saved = await DatabaseService.instance.pickupAction(
         p.id!,
-        cancelled.toModel(),
+        'cancel',
+        body: {'reason': _alasan[pilih]},
       );
       if (!mounted) return;
       setState(() => p = PermintaanData.fromModel(saved));
@@ -734,27 +731,11 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
       return;
     }
     setState(() => _saving = true);
-    final completed = p.copy()..status = StatusP.selesai;
     try {
-      final saved = await DatabaseService.instance.updateTransaksi(
+      final saved = await DatabaseService.instance.pickupAction(
         p.id!,
-        completed.toModel(),
+        'confirm',
       );
-      final records = await DatabaseService.instance.getRiwayatTransaksi(
-        filters: {'request_id': '${p.id}'},
-      );
-      if (records.isEmpty) {
-        final total = saved.finalTotal ?? saved.estimatedTotal;
-        await DatabaseService.instance.createRiwayatTransaksi(
-          RiwayatTransaksiModel(
-            requestId: p.id!,
-            finalWeight: saved.finalWeight ?? saved.estimatedWeight,
-            finalTotal: total,
-            commission: (total * 0.05).round(),
-            details: {'items': saved.items},
-          ),
-        );
-      }
       if (!mounted) return;
       setState(() => p = PermintaanData.fromModel(saved));
       toast(context, 'Hasil timbang dikonfirmasi');
@@ -803,12 +784,9 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
     }
     setState(() => _saving = true);
     try {
-      final created = await DatabaseService.instance.createSengketa(
-        SengketaModel(
-          code: 'SKT-${DateTime.now().millisecondsSinceEpoch}',
-          requestId: p.id!,
-          complaint: complaint,
-        ),
+      final created = await DatabaseService.instance.disputePickup(
+        p.id!,
+        complaint,
       );
       if (!mounted) return;
       _disputeFocusNode.unfocus();

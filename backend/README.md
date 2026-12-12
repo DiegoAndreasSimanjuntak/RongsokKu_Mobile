@@ -95,8 +95,9 @@ database again is not needed. If uploads fail due to PHP limits, set
 `upload_max_filesize` to at least `6M` and `post_max_size` to at least `7M` in
 `php.ini`, then restart Apache in Laragon.
 
-When a warga confirms a weighing result, the app updates the pickup request and
-creates a corresponding `transactions` row with the final totals and commission.
+When a warga confirms a weighing result, the API completes the pickup request
+and creates its `transactions` row with the final totals and commission in one
+database transaction.
 Collectors need an available deposit balance of at least Rp 50.000 to accept a
 pickup request; the API checks this balance during the status change.
 
@@ -131,16 +132,59 @@ DELETE /api.php?resource=materials&id=1
 POST   /api.php?resource=auth&action=login
 ```
 
-For an admin decision on a dispute whose pickup request is still `ditimbang`,
-the `PUT disputes&id=...` body may include `resolved_total` with the amount
-selected by the admin and `resolve_dispute: true`. The API updates that
-request total and closes the dispute atomically. Resolved requests are not
-financially rewritten; the decision is recorded without changing completed
-transaction, commission, or collector balance history.
+An admin resolves a dispute with
+`POST /api.php?resource=disputes&action=resolve&id=...`. The JSON body contains
+`resolution`, `penalty`, and optional `resolved_total` and `collector_note`.
+When the related pickup is still `ditimbang`, an optional `resolved_total`
+updates its total; the warga can then confirm it. Resolution and the request
+total update are atomic.
 
 Registration creates an account; log in with the resulting email and password.
-Collector accounts are created with `pending` status. Pending and rejected
-collectors can log in to review their status or edit their profile, but
-transaction, pricing, and top-up features remain unavailable until an
-administrator approves the collector. Rejected accounts can see the admin's
-review note. Only approved collectors appear in public search.
+Collector accounts are created with `pending` status. Pending collectors can
+log in to review their status, but transaction, pricing, and top-up features
+remain unavailable until an administrator approves them. Rejected or
+deactivated accounts cannot log in. Only approved collectors appear in public
+search.
+
+## Resource access matrix
+
+All writes require a valid bearer session token except public account
+registration. Inactive accounts are denied even if an old token is presented.
+An owner means the warga or collector linked to the requested row.
+
+| Resource | GET | POST | PUT | DELETE |
+| --- | --- | --- | --- | --- |
+| `materials` | Public | Admin | Admin; validates price range and records changed index prices | Admin |
+| `material_price_history` | Public; supports `material_id` and `days` | Internal only | Internal only | Internal only |
+| `collectors` | Public verified profiles only; owner/admin see full profile | Admin | Owner profile fields; admin verification/administrative fields | Admin |
+| `collector_prices` | Public | Verified owner or admin | Verified owner (own rows) or admin | Verified owner (own rows) or admin |
+| `users` | Admin all; other users self only | Public warga registration; role is forced to `warga` | Self profile or admin; role/status admin-only | Admin |
+| `addresses` | Owner or admin | Authenticated owner; `user_id` is taken from session (admin may select owner) | Owner or admin | Owner or admin; a primary address can only be deleted if it is the user's only address |
+| `pickup_requests` | Warga own; collector assigned; verified collectors may use `open=1`; admin all | Warga only; server prices and calculates totals | Warga owner edits while `menunggu`/`dijadwalkan`; status changes use actions | Warga owner only when completed/cancelled, or admin |
+| `transactions` | Warga owner, related collector, or admin | Internal confirmation action only | Internal confirmation action only | Internal only |
+| `topups` | Owning collector or admin | Owning verified collector | Admin; rejection requires a note | Admin |
+| `disputes` | Warga owner, related collector, or admin | Internal pickup `dispute` action only | Admin resolution only | Admin |
+| `stats` | Public | Not allowed | Not allowed | Not allowed |
+| `media`, `private_media` | Private media requires owner/admin token | Owner/admin upload | Not allowed | Not allowed |
+
+Pickup status changes use
+`POST /api.php?resource=pickup_requests&action=<action>&id=<id>` with the
+actions `accept`, `reject`, `cancel`, `pickup`, `weigh`, `confirm`, and
+`dispute`. The collector's acceptance requires a verified account and a
+deposit balance of at least Rp 50.000. `confirm` creates the completed
+transaction and increments the collector's transaction count atomically.
+Direct writes to `transactions` and `disputes` are not supported.
+
+## API smoke test
+
+With the schema imported and the PHP API reachable, run:
+
+```powershell
+php backend\tests\api_smoke.php http://127.0.0.1:8000/api.php
+```
+
+The URL can also be supplied with `RONGSOKKU_API_URL`. The script logs into
+the seeded demo roles, uses temporary uniquely named rows, tests permissions
+and pickup transitions (including simultaneous claims), and removes its
+temporary database rows afterward. It requires PHP's `curl` and `pdo_mysql`
+extensions.

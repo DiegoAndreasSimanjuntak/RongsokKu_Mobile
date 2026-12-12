@@ -98,30 +98,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
         );
         return;
       }
-      final updated = TransaksiModel(
-        id: request.id,
-        code: request.code,
-        userId: request.userId,
-        collectorId: request.collectorId,
-        collectorName: request.collectorName,
-        userName: request.userName,
-        status: 'dijadwalkan',
-        pickupDate: request.pickupDate,
-        timeSlot: request.timeSlot,
-        address: request.address,
-        notes: request.notes,
-        cancelReason: request.cancelReason,
-        items: request.items,
-        scheduledAt: request.scheduledAt,
-        pickedAt: request.pickedAt,
-        weighedAt: request.weighedAt,
-        completedAt: request.completedAt,
-        cancelledBy: request.cancelledBy,
-        estimatedWeight: request.estimatedWeight,
-        estimatedTotal: request.estimatedTotal,
-        photoImage: request.photoImage,
-      );
-      await DatabaseService.instance.updateTransaksi(request.id!, updated);
+      await DatabaseService.instance.pickupAction(request.id!, 'accept');
       if (!mounted) return;
       toast(context, 'Permintaan ${request.code} diterima');
       await _muat();

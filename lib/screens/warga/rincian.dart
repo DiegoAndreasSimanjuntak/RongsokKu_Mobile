@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../models/riwayat_transaksi_model.dart';
 import '../../models/sengketa_model.dart';
 import '../../models/transaksi_model.dart';
 import '../../routes.dart';
@@ -67,53 +66,11 @@ class _RincianScreenState extends State<RincianScreen> {
 
   Future<void> _konfirmasi() async {
     final request = _request;
-    if (request?.id == null) return;
+    final requestId = request?.id;
+    if (requestId == null) return;
     setState(() => _saving = true);
     try {
-      final completed = TransaksiModel(
-        id: request!.id,
-        code: request.code,
-        userId: request.userId,
-        collectorId: request.collectorId,
-        collectorName: request.collectorName,
-        userName: request.userName,
-        status: 'selesai',
-        pickupDate: request.pickupDate,
-        timeSlot: request.timeSlot,
-        address: request.address,
-        notes: request.notes,
-        cancelReason: request.cancelReason,
-        items: request.items,
-        scheduledAt: request.scheduledAt,
-        pickedAt: request.pickedAt,
-        weighedAt: request.weighedAt,
-        completedAt: request.completedAt,
-        cancelledBy: request.cancelledBy,
-        estimatedWeight: request.estimatedWeight,
-        estimatedTotal: request.estimatedTotal,
-        finalWeight: request.finalWeight,
-        finalTotal: request.finalTotal,
-        photoImage: request.photoImage,
-      );
-      final saved = await DatabaseService.instance.updateTransaksi(
-        request.id!,
-        completed,
-      );
-      final existing = await DatabaseService.instance.getRiwayatTransaksi(
-        filters: {'request_id': '${request.id}'},
-      );
-      if (existing.isEmpty) {
-        final total = saved.finalTotal ?? saved.estimatedTotal;
-        await DatabaseService.instance.createRiwayatTransaksi(
-          RiwayatTransaksiModel(
-            requestId: request.id!,
-            finalWeight: saved.finalWeight ?? saved.estimatedWeight,
-            finalTotal: total,
-            commission: (total * 0.05).round(),
-            details: {'items': saved.items},
-          ),
-        );
-      }
+      await DatabaseService.instance.pickupAction(requestId, 'confirm');
       if (!mounted) return;
       toast(context, 'Transaksi berhasil dikonfirmasi');
       Navigator.pushNamed(context, R.dampak);
@@ -126,7 +83,8 @@ class _RincianScreenState extends State<RincianScreen> {
 
   Future<void> _ajukanSengketa() async {
     final request = _request;
-    if (request?.id == null) return;
+    final requestId = request?.id;
+    if (requestId == null) return;
     final controller = TextEditingController();
     final formKey = GlobalKey<FormState>();
     final complaint = await showDialog<String>(
@@ -166,12 +124,9 @@ class _RincianScreenState extends State<RincianScreen> {
     if (complaint == null || !mounted) return;
     setState(() => _saving = true);
     try {
-      final created = await DatabaseService.instance.createSengketa(
-        SengketaModel(
-          code: 'SKT-${DateTime.now().millisecondsSinceEpoch}',
-          requestId: request!.id!,
-          complaint: complaint,
-        ),
+      final created = await DatabaseService.instance.disputePickup(
+        requestId,
+        complaint,
       );
       if (!mounted) return;
       setState(() => _sengketa = created);

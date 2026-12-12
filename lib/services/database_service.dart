@@ -76,6 +76,10 @@ class DatabaseService {
   }
 
   Map<String, String> get _uploadHeaders => privateMediaHeaders;
+  Map<String, String> get _jsonHeaders => {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...privateMediaHeaders,
+  };
 
   Map<String, dynamic> _decode(http.Response response) {
     final dynamic decoded;
@@ -131,7 +135,7 @@ class DatabaseService {
   }) async {
     try {
       final response = await http
-          .get(_uri(resource, query: filters))
+          .get(_uri(resource, query: filters), headers: privateMediaHeaders)
           .timeout(_timeout);
       final body = _decode(response);
       final data = body['data'];
@@ -167,7 +171,7 @@ class DatabaseService {
   ) => _request(
     () => http.post(
       _uri(resource),
-      headers: const {'Content-Type': 'application/json; charset=utf-8'},
+      headers: _jsonHeaders,
       body: jsonEncode(data),
     ),
     parse,
@@ -181,10 +185,7 @@ class DatabaseService {
   ) => _request(
     () => http.put(
       _uri(resource, query: {'id': '$id'}),
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        ...privateMediaHeaders,
-      },
+      headers: {..._jsonHeaders},
       body: jsonEncode(data),
     ),
     parse,
@@ -193,7 +194,10 @@ class DatabaseService {
   Future<void> _delete(String resource, int id) async {
     try {
       final response = await http
-          .delete(_uri(resource, query: {'id': '$id'}))
+          .delete(
+            _uri(resource, query: {'id': '$id'}),
+            headers: privateMediaHeaders,
+          )
           .timeout(_timeout);
       _decode(response);
     } on DatabaseException {
@@ -302,7 +306,14 @@ class DatabaseService {
       }, (data) => data['image_path']?.toString() ?? '');
 
   Future<UserModel> updateUser(int id, UserModel user) async {
-    final saved = await _update('users', id, user.toMap(), UserModel.fromMap);
+    final values = user.toMap();
+    final allowed = currentUser?.role == 'admin'
+        ? {'name', 'email', 'phone', 'role', 'status', 'avatar_image'}
+        : {'name', 'email', 'phone', 'avatar_image'};
+    final profile = Map<String, dynamic>.fromEntries(
+      values.entries.where((entry) => allowed.contains(entry.key)),
+    );
+    final saved = await _update('users', id, profile, UserModel.fromMap);
     final sessionToken = saved.sessionToken.isNotEmpty
         ? saved.sessionToken
         : currentUser?.id == id
@@ -327,8 +338,35 @@ class DatabaseService {
   }) => _list('collectors', PengepulModel.fromMap, filters: filters);
   Future<PengepulModel> createPengepul(PengepulModel item) =>
       _create('collectors', item.toMap(), PengepulModel.fromMap);
-  Future<PengepulModel> updatePengepul(int id, PengepulModel item) =>
-      _update('collectors', id, item.toMap(), PengepulModel.fromMap);
+  Future<PengepulModel> updatePengepul(int id, PengepulModel item) {
+    final values = item.toMap();
+    const profileFields = {
+      'name',
+      'owner',
+      'phone',
+      'address',
+      'district',
+      'open_time',
+      'close_time',
+      'accepted_categories',
+      'is_open',
+    };
+    const adminFields = {
+      ...profileFields,
+      'user_id',
+      'distance_km',
+      'rating',
+      'transaction_count',
+      'is_verified',
+      'review_note',
+    };
+    final allowed = currentUser?.role == 'admin' ? adminFields : profileFields;
+    final profile = Map<String, dynamic>.fromEntries(
+      values.entries.where((entry) => allowed.contains(entry.key)),
+    );
+    return _update('collectors', id, profile, PengepulModel.fromMap);
+  }
+
   Future<void> deletePengepul(int id) => _delete('collectors', id);
 
   Future<List<HargaPengepulModel>> getHargaPengepul({
@@ -374,19 +412,35 @@ class DatabaseService {
 
   Future<TransaksiModel> updateTransaksi(int id, TransaksiModel item) =>
       _update('pickup_requests', id, item.toMap(), TransaksiModel.fromMap);
+  Future<TransaksiModel> pickupAction(
+    int id,
+    String action, {
+    Map<String, dynamic> body = const {},
+  }) => _request(
+    () => http.post(
+      _uri('pickup_requests', query: {'action': action, 'id': '$id'}),
+      headers: _jsonHeaders,
+      body: jsonEncode(body),
+    ),
+    TransaksiModel.fromMap,
+  );
+  Future<SengketaModel> disputePickup(int requestId, String complaint) =>
+      _request(
+        () => http.post(
+          _uri(
+            'pickup_requests',
+            query: {'action': 'dispute', 'id': '$requestId'},
+          ),
+          headers: _jsonHeaders,
+          body: jsonEncode({'complaint': complaint}),
+        ),
+        SengketaModel.fromMap,
+      );
   Future<void> deleteTransaksi(int id) => _delete('pickup_requests', id);
 
   Future<List<RiwayatTransaksiModel>> getRiwayatTransaksi({
     Map<String, String> filters = const {},
   }) => _list('transactions', RiwayatTransaksiModel.fromMap, filters: filters);
-  Future<RiwayatTransaksiModel> createRiwayatTransaksi(
-    RiwayatTransaksiModel item,
-  ) => _create('transactions', item.toMap(), RiwayatTransaksiModel.fromMap);
-  Future<RiwayatTransaksiModel> updateRiwayatTransaksi(
-    int id,
-    RiwayatTransaksiModel item,
-  ) => _update('transactions', id, item.toMap(), RiwayatTransaksiModel.fromMap);
-  Future<void> deleteRiwayatTransaksi(int id) => _delete('transactions', id);
 
   Future<List<TopupModel>> getTopups({
     Map<String, String> filters = const {},
@@ -416,21 +470,18 @@ class DatabaseService {
   }) => _list('disputes', SengketaModel.fromMap, filters: filters);
   Future<List<SengketaModel>> getSengketaForRequest(int requestId) =>
       getSengketa(filters: {'request_id': '$requestId'});
-  Future<SengketaModel> createSengketa(SengketaModel item) =>
-      _create('disputes', item.toMap(), SengketaModel.fromMap);
-  Future<SengketaModel> updateSengketa(int id, SengketaModel item) =>
-      _update('disputes', id, item.toMap(), SengketaModel.fromMap);
   Future<SengketaModel> resolveSengketa(
     int id,
     SengketaModel item, {
     int? resolvedTotal,
   }) => _request(
-    () => http.put(
-      _uri('disputes', query: {'id': '$id'}),
-      headers: const {'Content-Type': 'application/json; charset=utf-8'},
+    () => http.post(
+      _uri('disputes', query: {'action': 'resolve', 'id': '$id'}),
+      headers: _jsonHeaders,
       body: jsonEncode({
-        ...item.toMap(),
-        'resolve_dispute': true,
+        'resolution': item.resolution,
+        'collector_note': item.collectorNote,
+        'penalty': item.penalty,
         'resolved_total': ?resolvedTotal,
       }),
     ),

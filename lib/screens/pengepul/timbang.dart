@@ -97,57 +97,33 @@ class _TimbangScreenState extends State<TimbangScreen> {
       toast(context, 'Permintaan tidak ditemukan');
       return;
     }
-    if (_items.isEmpty) {
+    final actualWeights = [
+      for (var index = 0; index < _ctrl.length; index++) _kg(index),
+    ];
+    if (actualWeights.isEmpty ||
+        actualWeights.any((weight) => !weight.isFinite || weight < 0) ||
+        !actualWeights.any((weight) => weight > 0)) {
       toast(
         context,
-        'Isi hasil timbang setiap barang dengan angka lebih dari 0',
+        'Berat aktual tidak boleh negatif dan minimal satu barang harus lebih dari 0',
       );
       return;
     }
-    for (var index = 0; index < _ctrl.length; index++) {
-      if (_kg(index) <= 0) {
-        toast(
-          context,
-          'Isi hasil timbang setiap barang dengan angka lebih dari 0',
-        );
-        return;
-      }
-    }
-    final updatedItems = [
-      for (int index = 0; index < _items.length; index++)
-        {..._items[index], 'actual_kg': _kg(index)},
-    ];
-    final totalWeight = [
-      for (int index = 0; index < _items.length; index++) _kg(index),
-    ].fold<double>(0, (sum, value) => sum + value);
-    final updated = TransaksiModel(
-      id: request!.id,
-      code: request.code,
-      userId: request.userId,
-      collectorId: request.collectorId,
-      collectorName: request.collectorName,
-      userName: request.userName,
-      status: 'ditimbang',
-      pickupDate: request.pickupDate,
-      timeSlot: request.timeSlot,
-      address: request.address,
-      notes: request.notes,
-      cancelReason: request.cancelReason,
-      items: updatedItems,
-      scheduledAt: request.scheduledAt,
-      pickedAt: request.pickedAt,
-      weighedAt: request.weighedAt,
-      completedAt: request.completedAt,
-      cancelledBy: request.cancelledBy,
-      estimatedWeight: request.estimatedWeight,
-      estimatedTotal: request.estimatedTotal,
-      finalWeight: totalWeight,
-      finalTotal: _total,
-      photoImage: request.photoImage,
-    );
     setState(() => _saving = true);
     try {
-      await DatabaseService.instance.updateTransaksi(request.id!, updated);
+      await DatabaseService.instance.pickupAction(
+        request!.id!,
+        'weigh',
+        body: {
+          'items': [
+            for (int index = 0; index < _items.length; index++)
+              {
+                'material_id': _items[index]['material_id'],
+                'actual_kg': actualWeights[index],
+              },
+          ],
+        },
+      );
       if (!mounted) return;
       toast(context, 'Hasil timbang berhasil dikirim ke warga');
       Navigator.pop(context);

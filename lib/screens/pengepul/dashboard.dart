@@ -82,31 +82,6 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
   Future<void> _updateRequest(TransaksiModel request, String status) async {
     if (request.id == null || _updating) return;
     setState(() => _updating = true);
-    final updated = TransaksiModel(
-      id: request.id,
-      code: request.code,
-      userId: request.userId,
-      collectorId: request.collectorId,
-      collectorName: request.collectorName,
-      userName: request.userName,
-      status: status,
-      pickupDate: request.pickupDate,
-      timeSlot: request.timeSlot,
-      address: request.address,
-      notes: request.notes,
-      cancelReason: status == 'dibatalkan'
-          ? 'Ditolak oleh pengepul'
-          : request.cancelReason,
-      items: request.items,
-      scheduledAt: request.scheduledAt,
-      pickedAt: request.pickedAt,
-      weighedAt: request.weighedAt,
-      completedAt: request.completedAt,
-      cancelledBy: request.cancelledBy,
-      estimatedWeight: request.estimatedWeight,
-      estimatedTotal: request.estimatedTotal,
-      photoImage: request.photoImage,
-    );
     try {
       if (status == 'dijadwalkan') {
         final balance = await DatabaseService.instance.getCollectorBalance(
@@ -122,9 +97,12 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
           return;
         }
       }
-      final savedRequest = await DatabaseService.instance.updateTransaksi(
+      final savedRequest = await DatabaseService.instance.pickupAction(
         request.id!,
-        updated,
+        status == 'dijadwalkan' ? 'accept' : 'reject',
+        body: status == 'dijadwalkan'
+            ? const {}
+            : const {'reason': 'Ditolak oleh pengepul'},
       );
       if (savedRequest.status != status) {
         throw const DatabaseException(
