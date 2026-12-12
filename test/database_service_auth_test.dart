@@ -86,4 +86,41 @@ void main() {
       }),
     );
   });
+
+  test(
+    'deactivateUser sends the password with the bearer session and logs out',
+    () async {
+      service.currentUser = const UserModel(
+        id: 8,
+        name: 'Warga',
+        email: 'warga@example.test',
+        phone: '',
+        role: 'warga',
+        sessionToken: 'active-token',
+      );
+
+      await http.runWithClient(
+        () => service.deactivateUser(8, 'Password123!'),
+        () => MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.queryParameters, {
+            'resource': 'users',
+            'action': 'deactivate',
+            'id': '8',
+          });
+          expect(request.headers['authorization'], 'Bearer active-token');
+          expect(jsonDecode(request.body), {'password': 'Password123!'});
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'id': 8, 'status': 'inactive'},
+            }),
+            200,
+          );
+        }),
+      );
+
+      expect(service.currentUser, isNull);
+    },
+  );
 }

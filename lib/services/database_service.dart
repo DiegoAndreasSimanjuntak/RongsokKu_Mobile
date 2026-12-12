@@ -375,6 +375,18 @@ class DatabaseService {
 
   Future<void> deleteUser(int id) => _delete('users', id);
 
+  Future<void> deactivateUser(int id, String password) async {
+    await _request<Map<String, dynamic>>(
+      () => http.post(
+        _uri('users', query: {'action': 'deactivate', 'id': '$id'}),
+        headers: _jsonHeaders,
+        body: jsonEncode({'password': password}),
+      ),
+      (data) => data,
+    );
+    currentUser = null;
+  }
+
   Future<List<AddressModel>> getAddresses({
     Map<String, String> filters = const {},
   }) => _list('addresses', AddressModel.fromMap, filters: filters);

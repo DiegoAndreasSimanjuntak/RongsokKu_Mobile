@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../routes.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -13,10 +14,49 @@ class MasukScreen extends StatefulWidget {
 
 class _MasukScreenState extends State<MasukScreen> {
   static const _demoPassword = 'Demo12345!';
-  bool _ingat = true;
+  static const _rememberedEmailKey = 'rongsokku.remembered_login_email';
+  bool _ingat = false;
   bool _loading = false;
   final _email = TextEditingController();
   final _password = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _muatEmailTersimpan();
+  }
+
+  Future<void> _muatEmailTersimpan() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final rememberedEmail = preferences.getString(_rememberedEmailKey);
+      if (!mounted || rememberedEmail == null || rememberedEmail.isEmpty) {
+        return;
+      }
+      setState(() {
+        _email.text = rememberedEmail;
+        _ingat = true;
+      });
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memuat email tersimpan: $error');
+    }
+  }
+
+  Future<void> _ubahIngatEmail() async {
+    final rememberEmail = !_ingat;
+    setState(() => _ingat = rememberEmail);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final email = _email.text.trim();
+      if (!rememberEmail) {
+        await preferences.remove(_rememberedEmailKey);
+      } else if (email.isNotEmpty) {
+        await preferences.setString(_rememberedEmailKey, email);
+      }
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal memperbarui pengaturan email: $error');
+    }
+  }
 
   @override
   void dispose() {
@@ -36,6 +76,16 @@ class _MasukScreenState extends State<MasukScreen> {
         _email.text.trim(),
         _password.text,
       );
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        if (_ingat) {
+          await preferences.setString(_rememberedEmailKey, _email.text.trim());
+        } else {
+          await preferences.remove(_rememberedEmailKey);
+        }
+      } catch (error) {
+        if (mounted) toast(context, 'Email tidak dapat disimpan: $error');
+      }
       DatabaseService.instance.currentUser = user;
       if (!mounted) return;
       final route = switch (user.role) {
@@ -92,7 +142,7 @@ class _MasukScreenState extends State<MasukScreen> {
             Row(
               children: [
                 GestureDetector(
-                  onTap: () => setState(() => _ingat = !_ingat),
+                  onTap: _ubahIngatEmail,
                   child: Row(
                     children: [
                       Container(
@@ -118,7 +168,7 @@ class _MasukScreenState extends State<MasukScreen> {
                       ),
                       const SizedBox(width: 8),
                       const Text(
-                        'Ingat saya',
+                        'Ingat email saya',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -129,7 +179,8 @@ class _MasukScreenState extends State<MasukScreen> {
                 ),
                 const Spacer(),
                 GestureDetector(
-                  onTap: () {},
+                  onTap: () =>
+                      toast(context, 'Fitur lupa kata sandi belum tersedia.'),
                   child: const Text(
                     'Lupa sandi?',
                     style: TextStyle(
@@ -142,7 +193,7 @@ class _MasukScreenState extends State<MasukScreen> {
               ],
             ),
             const SizedBox(height: 22),
-            PrimaryButton(label: 'Masuk', onTap: _loading ? () {} : _masuk),
+            PrimaryButton(label: 'Masuk', onTap: _loading ? null : _masuk),
             const SizedBox(height: 24),
             Row(
               children: const [
@@ -178,7 +229,7 @@ class _MasukScreenState extends State<MasukScreen> {
                     'demo.warga@rongsokku.test',
                     _demoPassword,
                     onTap: _loading
-                        ? () {}
+                        ? null
                         : () => _masukDemo('demo.warga@rongsokku.test'),
                   ),
                   const Divider(height: 1, color: AppColors.line),
@@ -187,7 +238,7 @@ class _MasukScreenState extends State<MasukScreen> {
                     'demo.pengepul@rongsokku.test',
                     _demoPassword,
                     onTap: _loading
-                        ? () {}
+                        ? null
                         : () => _masukDemo('demo.pengepul@rongsokku.test'),
                   ),
                   const Divider(height: 1, color: AppColors.line),
@@ -196,7 +247,7 @@ class _MasukScreenState extends State<MasukScreen> {
                     'demo.pengepul2@rongsokku.test',
                     _demoPassword,
                     onTap: _loading
-                        ? () {}
+                        ? null
                         : () => _masukDemo('demo.pengepul2@rongsokku.test'),
                   ),
                   const Divider(height: 1, color: AppColors.line),
@@ -205,7 +256,7 @@ class _MasukScreenState extends State<MasukScreen> {
                     'demo.pengepul3@rongsokku.test',
                     _demoPassword,
                     onTap: _loading
-                        ? () {}
+                        ? null
                         : () => _masukDemo('demo.pengepul3@rongsokku.test'),
                   ),
                   const Divider(height: 1, color: AppColors.line),
@@ -214,7 +265,7 @@ class _MasukScreenState extends State<MasukScreen> {
                     'demo.admin@rongsokku.test',
                     _demoPassword,
                     onTap: _loading
-                        ? () {}
+                        ? null
                         : () => _masukDemo('demo.admin@rongsokku.test'),
                   ),
                 ],
@@ -255,7 +306,7 @@ class _DemoRow extends StatelessWidget {
   final String role;
   final String email;
   final String password;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   const _DemoRow(this.role, this.email, this.password, {required this.onTap});
 
   @override

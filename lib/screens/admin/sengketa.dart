@@ -464,7 +464,7 @@ class _SengketaScreenState extends State<SengketaScreen> {
                           label: _saving
                               ? 'Menyimpan keputusan...'
                               : 'Konfirmasi Sengketa',
-                          onTap: _saving ? () {} : _putuskan,
+                          onTap: _saving ? null : _putuskan,
                         ),
                       ],
                     )

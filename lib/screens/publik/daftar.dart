@@ -247,7 +247,7 @@ class _DaftarScreenState extends State<DaftarScreen> {
             children: [
               PrimaryButton(
                 label: 'Buat Akun',
-                onTap: _saving ? () {} : _daftar,
+                onTap: _saving ? null : _daftar,
               ),
               const SizedBox(height: 12),
               GestureDetector(

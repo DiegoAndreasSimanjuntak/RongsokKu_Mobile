@@ -7,6 +7,7 @@ class TransaksiModel {
   final int? collectorId;
   final String collectorName;
   final String userName;
+  final String userPhone;
   final String status;
   final String pickupDate;
   final String timeSlot;
@@ -32,6 +33,7 @@ class TransaksiModel {
     required this.collectorId,
     this.collectorName = '',
     this.userName = '',
+    this.userPhone = '',
     this.status = 'menunggu',
     required this.pickupDate,
     required this.timeSlot,
@@ -58,6 +60,7 @@ class TransaksiModel {
     'collector_id': collectorId,
     'collector_name': collectorName,
     'user_name': userName,
+    'user_phone': userPhone,
     'status': status,
     'pickup_date': pickupDate,
     'time_slot': timeSlot,
@@ -102,6 +105,7 @@ class TransaksiModel {
           : int.tryParse(map['collector_id'].toString()),
       collectorName: map['collector_name']?.toString() ?? '',
       userName: map['user_name']?.toString() ?? '',
+      userPhone: map['user_phone']?.toString() ?? '',
       status: status,
       pickupDate: map['pickup_date']?.toString() ?? '',
       timeSlot: map['time_slot']?.toString() ?? '',

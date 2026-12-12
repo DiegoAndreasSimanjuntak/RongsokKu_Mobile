@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../constants/environmental_impact.dart';
 import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
@@ -52,6 +53,8 @@ class _DampakScreenState extends State<DampakScreen> {
       0,
       (sum, request) => sum + (request.finalWeight ?? request.estimatedWeight),
     );
+    final estimatedCo2Kg = weight * kCo2AvoidedPerKgRecovered;
+    final equivalentTrees = estimatedCo2Kg / kTreeAnnualCo2AbsorptionKg;
     final materialCount = _completed
         .expand((request) => request.items)
         .map(
@@ -160,6 +163,30 @@ class _DampakScreenState extends State<DampakScreen> {
                             ),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SectionHeader('Dampak Lingkungan (Estimasi)'),
+                const SizedBox(height: 12),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${estimatedCo2Kg.toStringAsFixed(1)} kg CO₂ dicegah',
+                        style: T.bodyBold,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Setara serapan tahunan ${equivalentTrees.toStringAsFixed(2)} pohon.',
+                        style: T.s,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Perkiraan berdasarkan berat barang daur ulang, bukan pengukuran emisi aktual.',
+                        style: T.xs.copyWith(color: AppColors.slate500),
                       ),
                     ],
                   ),

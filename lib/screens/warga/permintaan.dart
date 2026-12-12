@@ -964,7 +964,7 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
                         Expanded(
                           child: OutlineButton(
                             label: 'Batal',
-                            onTap: _saving ? () {} : _tutupFormSengketa,
+                            onTap: _saving ? null : _tutupFormSengketa,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -972,7 +972,7 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
                           child: PrimaryButton(
                             label: _saving ? 'Mengirim...' : 'Kirim Sengketa',
                             color: AppColors.rose600,
-                            onTap: _saving ? () {} : _ajukanSengketa,
+                            onTap: _saving ? null : _ajukanSengketa,
                           ),
                         ),
                       ],
@@ -1006,13 +1006,13 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
                           label: _saving
                               ? 'Menyimpan...'
                               : 'Konfirmasi Hasil Timbang',
-                          onTap: _saving ? () {} : _konfirmasiHasil,
+                          onTap: _saving ? null : _konfirmasiHasil,
                         ),
                         const SizedBox(height: 8),
                         OutlineButton(
                           label: 'Ajukan Sengketa',
                           color: AppColors.rose600,
-                          onTap: _saving ? () {} : _bukaFormSengketa,
+                          onTap: _saving ? null : _bukaFormSengketa,
                         ),
                       ],
                     ),

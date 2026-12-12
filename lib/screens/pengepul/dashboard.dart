@@ -276,7 +276,7 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
                       Expanded(
                         child: OutlineButton(
                           label: 'Tolak',
-                          onTap: _updating ? () {} : () => _tolak(request),
+                          onTap: _updating ? null : () => _tolak(request),
                         ),
                       ),
                       const SizedBox(width: 10),

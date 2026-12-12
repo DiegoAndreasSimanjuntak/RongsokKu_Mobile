@@ -234,7 +234,10 @@ class _ProfilScreenState extends State<ProfilScreen> {
   Future<void> _hapus(int i, {bool tanya = true}) async {
     final a = _alamat[i];
     if (a.utama && _alamat.length > 1) {
-      toast(context, 'Jadikan alamat lain sebagai utama sebelum menghapus');
+      toast(
+        context,
+        'Alamat utama tidak bisa dihapus. Jadikan alamat lain sebagai utama terlebih dahulu.',
+      );
       return;
     }
     if (tanya) {
@@ -257,7 +260,17 @@ class _ProfilScreenState extends State<ProfilScreen> {
       setState(() => _alamat.removeAt(i));
       toast(context, 'Alamat "${a.label}" dihapus');
     } catch (error) {
-      if (mounted) toast(context, 'Gagal menghapus alamat: $error');
+      if (!mounted) return;
+      if (error is DatabaseException &&
+          error.statusCode == 422 &&
+          error.message.toLowerCase().contains('alamat utama')) {
+        toast(
+          context,
+          'Alamat utama tidak bisa dihapus. Jadikan alamat lain sebagai utama terlebih dahulu.',
+        );
+      } else {
+        toast(context, 'Gagal menghapus alamat: $error');
+      }
     }
   }
 
@@ -268,20 +281,17 @@ class _ProfilScreenState extends State<ProfilScreen> {
       return;
     }
     try {
-      for (var index = 0; index < _alamat.length; index++) {
-        final address = _alamat[index];
-        if (address.id == null) continue;
-        final updated = address.copy()..utama = index == i;
-        await DatabaseService.instance.updateAddress(
-          address.id!,
-          _toAddress(updated, userId),
-        );
-      }
+      final selected = _alamat[i].copy()..utama = true;
+      final saved = await DatabaseService.instance.updateAddress(
+        selected.id!,
+        _toAddress(selected, userId),
+      );
       if (!mounted) return;
       setState(() {
         for (var index = 0; index < _alamat.length; index++) {
           _alamat[index].utama = index == i;
         }
+        _alamat[i] = _fromAddress(saved);
       });
       toast(context, '"${_alamat[i].label}" jadi alamat utama');
     } catch (error) {
@@ -290,18 +300,60 @@ class _ProfilScreenState extends State<ProfilScreen> {
   }
 
   Future<void> _nonaktifkan() async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Nonaktifkan akun?',
-      message:
-          'Akunmu tidak bisa dipakai untuk mengajukan penjemputan. '
-          'Riwayat transaksi tetap tersimpan.',
-      confirm: 'Nonaktifkan',
-      icon: LucideIcons.userX,
+    final userId = DatabaseService.instance.currentUser?.id;
+    if (userId == null) {
+      toast(context, 'Sesi akun tidak tersedia. Silakan masuk lagi.');
+      return;
+    }
+
+    final passwordController = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Nonaktifkan Akun?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Akun tidak dapat digunakan untuk masuk lagi. Riwayat transaksi tetap tersimpan.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Kata sandi'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, passwordController.text),
+            child: const Text('Nonaktifkan'),
+          ),
+        ],
+      ),
     );
-    if (!ok || !mounted) return;
-    toast(context, 'Akun dinonaktifkan');
-    Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
+    passwordController.dispose();
+    if (!mounted || password == null) return;
+    if (password.isEmpty) {
+      toast(context, 'Masukkan kata sandi untuk menonaktifkan akun.');
+      return;
+    }
+
+    try {
+      await DatabaseService.instance.deactivateUser(userId, password);
+      if (!mounted) return;
+      toast(context, 'Akun dinonaktifkan');
+      Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
+    } catch (error) {
+      if (mounted) toast(context, 'Gagal menonaktifkan akun: $error');
+    }
   }
 
   @override
@@ -415,7 +467,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
                 const Sep(),
                 MenuTile(
                   icon: LucideIcons.userX,
-                  title: 'Nonaktifkan akun',
+                  title: 'Nonaktifkan Akun',
                   subtitle: 'Hentikan sementara akun warga',
                   danger: true,
                   onTap: _nonaktifkan,

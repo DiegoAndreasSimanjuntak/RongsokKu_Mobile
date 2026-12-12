@@ -143,6 +143,35 @@ collector-cancelled requests; price compliance uses requests in `ditimbang` or
 timbang` and `Kompromi` are not counted as warga wins. A metric is `null` when
 its denominator has no samples.
 
+## Endpoint reference
+
+Every route uses `api.php`; `resource` selects the endpoint. Except for login,
+public reads, and warga registration, requests require
+`Authorization: Bearer <session_token>`.
+
+| Route | Methods / actions | Purpose and access |
+| --- | --- | --- |
+| `?resource=auth&action=login` | `POST` | Login for active or pending accounts; inactive accounts are rejected. |
+| `?resource=auth&action=register_collector` | `POST` | Public collector registration; creates a pending account. |
+| `?resource=users` | `GET`, `POST`, `PUT`, `DELETE` | Self/admin access per matrix; public `POST` always registers a warga. |
+| `?resource=users&action=deactivate&id=...` | `POST` | Signed-in owner confirms with password; account becomes inactive. |
+| `?resource=addresses` | `GET`, `POST`, `PUT`, `DELETE` | Owner/admin address management; a main address is protected while alternatives exist. |
+| `?resource=materials` | `GET`, `POST`, `PUT`, `DELETE` | Public catalog reads; admin writes. Changed index prices are recorded. |
+| `?resource=material_price_history&material_id=...&days=...` | `GET` | Public price history; writes are internal only. |
+| `?resource=collectors` | `GET`, `PUT`, `DELETE` | Public verified listings; owner/admin profile and admin verification controls. |
+| `?resource=collectors&action=metrics&id=...` | `GET` | Public verified-lapak metrics; owner/admin may view unverified-lapak metrics. |
+| `?resource=collector_prices` | `GET`, `POST`, `PUT`, `DELETE` | Public reads; verified owner or admin writes. |
+| `?resource=pickup_requests` | `GET`, `POST`, `PUT`, `DELETE` | Role-filtered request access; only warga create/edit, with deletes limited by status. |
+| `?resource=pickup_requests&open=1` | `GET` | Verified collectors list unclaimed requests; optional `kecamatan` filter. |
+| `?resource=pickup_requests&action=<action>&id=...` | `POST` | `accept`, `reject`, `cancel`, `pickup`, `weigh`, `confirm`, or `dispute` state actions. |
+| `?resource=stats` | `GET` | Public aggregate totals from completed pickups. |
+| `?resource=transactions` | `GET` | Related warga, collector, or admin reads; creation is internal to `confirm`. |
+| `?resource=topups` | `GET`, `POST`, `PUT`, `DELETE` | Owner-collector/admin access; top-up rejection requires a note. |
+| `?resource=disputes` | `GET`, `DELETE` | Related warga, collector, or admin reads; deletion is admin-only. |
+| `?resource=disputes&action=resolve&id=...` | `POST` | Admin resolves a pending dispute. |
+| `?resource=media&action=...&id=...` | `POST` | Authenticated image uploads for profile, collector verification/shop, pickup, and top-up proof. |
+| `?resource=private_media&kind=...&id=...` | `GET` | Authenticated owner/admin access to private images. |
+
 An admin resolves a dispute with
 `POST /api.php?resource=disputes&action=resolve&id=...`. The JSON body contains
 `resolution`, `penalty`, and optional `resolved_total` and `collector_note`.
@@ -185,6 +214,28 @@ actions `accept`, `reject`, `cancel`, `pickup`, `weigh`, `confirm`, and
 deposit balance of at least Rp 50.000. `confirm` creates the completed
 transaction and increments the collector's transaction count atomically.
 Direct writes to `transactions` and `disputes` are not supported.
+
+Pickup request state machine:
+
+```mermaid
+stateDiagram-v2
+    [*] --> menunggu
+    menunggu --> dijadwalkan: accept (claim if open)
+    menunggu --> dibatalkan: reject by assigned collector
+    menunggu --> dibatalkan: cancel by warga
+    dijadwalkan --> dijemput: pickup
+    dijadwalkan --> dibatalkan: cancel by warga
+    dijemput --> ditimbang: weigh
+    ditimbang --> selesai: confirm by warga
+    ditimbang --> ditimbang: dispute opened
+    selesai --> [*]
+    dibatalkan --> [*]
+```
+
+`dispute` creates a separate pending dispute and leaves the pickup in
+`ditimbang`; after admin resolution, the warga still confirms completion through
+`confirm`. `reject` requires a request assigned to that collector, while `cancel`
+is only available to its warga owner.
 
 ## API smoke test
 

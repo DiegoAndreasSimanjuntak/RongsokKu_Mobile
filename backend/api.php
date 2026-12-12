@@ -507,7 +507,7 @@ function fetch_pickup(PDO $pdo, int $id): ?array
 {
     $statement = $pdo->prepare(
         'SELECT pickup_requests.*, collectors.name AS collector_name, '
-        . 'users.name AS user_name FROM pickup_requests '
+        . 'users.name AS user_name, users.phone AS user_phone FROM pickup_requests '
         . 'LEFT JOIN collectors ON collectors.id = pickup_requests.collector_id '
         . 'JOIN users ON users.id = pickup_requests.user_id '
         . 'WHERE pickup_requests.id = ?'
@@ -676,6 +676,9 @@ function handle_get(PDO $pdo, string $resource, ?array $user, ?int $id): never
         $table = 'pickup_requests';
         $columns = 'pickup_requests.*, collectors.name AS collector_name, '
             . 'users.name AS user_name';
+        if ($user['role'] !== 'pengepul' || ($_GET['open'] ?? '') !== '1') {
+            $columns .= ', users.phone AS user_phone';
+        }
         $table .= ' LEFT JOIN collectors ON collectors.id = pickup_requests.collector_id '
             . 'JOIN users ON users.id = pickup_requests.user_id';
         if ($user['role'] === 'admin') {

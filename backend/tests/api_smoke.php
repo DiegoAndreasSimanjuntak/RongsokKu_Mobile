@@ -564,10 +564,18 @@ try {
             && array_key_exists('actual_kg', $openData['items'][0] ?? [])
             && $openData['items'][0]['actual_kg'] === null,
     );
-    check_status(
-        'Pengepul kedua dapat melihat permintaan terbuka',
-        api_request('GET', 'pickup_requests', ['open' => '1'], null, $tokens['pengepul2']),
-        200,
+    $openList = api_request(
+        'GET',
+        'pickup_requests',
+        ['open' => '1'],
+        null,
+        $tokens['pengepul2'],
+    );
+    check_status('Pengepul kedua dapat melihat permintaan terbuka', $openList, 200);
+    $openRows = response_data($openList);
+    check_case(
+        'Nomor warga tidak dibagikan pada daftar permintaan terbuka',
+        !isset($openRows[0]['user_phone']),
     );
     check_status(
         'Warga lain tidak dapat membaca permintaan ini',
@@ -622,7 +630,12 @@ try {
         $testToken,
     );
     check_status('Warga membuat permintaan untuk pengepul', $assignedRequest, 201);
-    $assignedId = (int)(response_data($assignedRequest)['id'] ?? 0);
+    $assignedData = response_data($assignedRequest);
+    $assignedId = (int)($assignedData['id'] ?? 0);
+    check_case(
+        'Nomor warga tersedia pada permintaan yang ditujukan ke pengepul',
+        trim((string)($assignedData['user_phone'] ?? '')) !== '',
+    );
     $wrongPickup = api_request(
         'POST',
         'pickup_requests',

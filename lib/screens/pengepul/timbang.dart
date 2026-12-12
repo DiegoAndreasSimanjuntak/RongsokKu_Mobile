@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
@@ -82,6 +83,75 @@ class _TimbangScreenState extends State<TimbangScreen> {
       double.tryParse(_items[index]['weight_kg']?.toString() ?? '') ?? 0;
 
   String _name(int index) => _items[index]['name']?.toString() ?? '';
+
+  Future<void> _salinNomorWarga() async {
+    final phone = _request?.userPhone.trim() ?? '';
+    if (phone.isEmpty) {
+      toast(context, 'Nomor WhatsApp warga belum tersedia.');
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: phone));
+      if (mounted) toast(context, 'Nomor disalin');
+    } on PlatformException catch (error) {
+      if (mounted) toast(context, 'Gagal menyalin nomor: ${error.message}');
+    }
+  }
+
+  void _bukaPeta() {
+    final request = _request;
+    if (request == null) {
+      toast(context, 'Alamat warga tidak tersedia.');
+      return;
+    }
+    final address = request.address;
+    final addressLines =
+        [address['detail'], address['kelurahan'], address['kecamatan']]
+            .map((value) => value?.toString().trim() ?? '')
+            .where((value) => value.isNotEmpty)
+            .toList();
+    final landmark = address['patokan']?.toString().trim() ?? '';
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.putih,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Alamat Penjemputan', style: T.m),
+              const SizedBox(height: 10),
+              Text(
+                addressLines.isEmpty
+                    ? 'Alamat lengkap tidak tersedia.'
+                    : addressLines.join(', '),
+                style: T.body,
+              ),
+              if (landmark.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text('Patokan: $landmark', style: T.s),
+              ],
+              if (request.notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text('Catatan: ${request.notes}', style: T.s),
+              ],
+              const SizedBox(height: 14),
+              Text(
+                'Peta disimulasikan',
+                style: T.s.copyWith(color: AppColors.slate500),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   String _initials(String value) => value
       .trim()
@@ -195,7 +265,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
                           icon: LucideIcons.messageCircle,
                           color: AppColors.merk50,
                           fg: AppColors.merk700,
-                          onTap: () {},
+                          onTap: _salinNomorWarga,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -205,7 +275,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
                           icon: LucideIcons.mapPin,
                           color: AppColors.merk50,
                           fg: AppColors.merk700,
-                          onTap: () {},
+                          onTap: _bukaPeta,
                         ),
                       ),
                     ],
@@ -322,7 +392,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
               flex: 3,
               child: PrimaryButton(
                 label: 'Kirim Hasil ke Warga',
-                onTap: _saving ? () {} : _simpanHasil,
+                onTap: _saving ? null : _simpanHasil,
               ),
             ),
           ],

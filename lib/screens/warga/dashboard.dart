@@ -5,6 +5,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
+import '../../constants/environmental_impact.dart';
 import 'permintaan.dart' show PermintaanData, statusInfo;
 import 'shell.dart';
 
@@ -191,8 +192,9 @@ class _WargaDashboardState extends State<WargaDashboard> with RouteAware {
               Expanded(
                 child: _DampakStat(
                   icon: LucideIcons.leaf,
-                  value: '${(totalWeight * 1.75).toStringAsFixed(1)} kg',
-                  label: 'CO₂ dicegah',
+                  value:
+                      '${(totalWeight * kCo2AvoidedPerKgRecovered).toStringAsFixed(1)} kg',
+                  label: 'CO₂ dicegah (estimasi)',
                   onTap: () => Navigator.pushNamed(context, R.dampak),
                 ),
               ),

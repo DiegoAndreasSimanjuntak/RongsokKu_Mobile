@@ -372,13 +372,13 @@ class _RincianScreenState extends State<RincianScreen> {
                     label: _saving
                         ? 'Menyimpan...'
                         : 'Konfirmasi & Terima Tunai',
-                    onTap: _saving ? () {} : _konfirmasi,
+                    onTap: _saving ? null : _konfirmasi,
                   ),
                   const SizedBox(height: 10),
                   OutlineButton(
                     label: 'Ajukan Sengketa',
                     color: AppColors.rose600,
-                    onTap: _saving ? () {} : _ajukanSengketa,
+                    onTap: _saving ? null : _ajukanSengketa,
                   ),
                 ],
               ),

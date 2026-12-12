@@ -37,7 +37,7 @@ class PrimaryButton extends StatelessWidget {
     final btn = SizedBox(
       height: 48,
       child: FilledButton(
-        onPressed: onTap ?? () {},
+        onPressed: onTap,
         style: FilledButton.styleFrom(
           backgroundColor: color,
           foregroundColor: fg,
@@ -86,7 +86,7 @@ class OutlineButton extends StatelessWidget {
     final btn = SizedBox(
       height: 48,
       child: OutlinedButton(
-        onPressed: onTap ?? () {},
+        onPressed: onTap,
         style: OutlinedButton.styleFrom(
           backgroundColor: bg,
           foregroundColor: color,

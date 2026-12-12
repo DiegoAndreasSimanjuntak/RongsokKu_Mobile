@@ -41,6 +41,21 @@ sebagai perantara ke MySQL; Flutter tidak mengakses MySQL secara langsung.
 
 Detail API dan catatan konfigurasi ada di [backend/README.md](backend/README.md).
 
+## Reset database demo
+
+> **Peringatan:** langkah ini menghapus seluruh data di database lokal
+> `rongsokku_mobile`, termasuk akun dan transaksi yang dibuat sendiri.
+
+Di phpMyAdmin, buka tab **SQL** dan jalankan:
+
+```sql
+DROP DATABASE rongsokku_mobile;
+```
+
+Setelah itu impor ulang `backend/schema.sql` melalui tab **Import**. Schema akan
+membuat database, 10 tabel, data material, dan seed demo dari awal. Jangan jalankan
+perintah ini pada database produksi.
+
 ## Install dan jalankan aplikasi
 
 Di terminal pada folder proyek:
@@ -94,6 +109,7 @@ untuk mengisi kredensial dan masuk:
 | Pengepul | `demo.pengepul@rongsokku.test` | `Demo12345!` |
 | Pengepul (Lapak Berkah) | `demo.pengepul2@rongsokku.test` | `Demo12345!` |
 | Pengepul (Mandiri Adiarsa) | `demo.pengepul3@rongsokku.test` | `Demo12345!` |
+| Pengepul (antrean verifikasi) | `demo.verifikasi@rongsokku.test` | `Demo12345!` |
 | Admin | `demo.admin@rongsokku.test` | `Demo12345!` |
 
 Seed juga menyediakan alamat, permintaan, transaksi, top-up, sengketa, dan satu
@@ -113,7 +129,17 @@ untuk hot restart, dan `q` untuk menghentikan sesi. Pemeriksaan statis:
 
 ```powershell
 flutter analyze
+flutter test
+flutter build apk --debug
 ```
+
+Dengan Laragon/MySQL aktif dan schema sudah diimpor, jalankan smoke test API:
+
+```powershell
+php backend\tests\api_smoke.php http://localhost/rongsokku_api/api.php
+```
+
+URL juga dapat diberikan lewat environment variable `RONGSOKKU_API_URL`.
 
 ## Masalah umum
 
@@ -132,4 +158,19 @@ flutter analyze
 - PHP REST API dengan PDO.
 - MySQL/MariaDB untuk akun, barang, alamat, lapak, permintaan, transaksi,
   top-up, dan sengketa.
-- Alur warga, pengepul, dan admin termasuk CRUD serta akun demo.
+- Alur warga, pengepul, dan admin: pengajuan, penjemputan, timbang,
+  konfirmasi, sengketa, dan pengelolaan data.
+- Permintaan terbuka, perbandingan lapak, histori harga, statistik, dan
+  rekam jejak pengepul.
+- Pengguna dapat mengingat email masuk saja; kata sandi dan token sesi tidak
+  disimpan di preferensi lokal.
+- Dampak CO₂ dan kesetaraan serapan pohon adalah estimasi berdasarkan faktor
+  tetap, bukan pengukuran emisi aktual.
+
+## Batasan pengembangan
+
+- Peta pada form alamat dan layar timbang masih berupa simulasi; aplikasi belum
+  membuka layanan peta atau memperoleh koordinat GPS.
+- Fitur lupa kata sandi belum tersedia.
+- Akun demo dan konfigurasi Laragon hanya untuk pengembangan lokal. Jangan
+  mengekspos server, kredensial, CORS permisif, atau HTTP tanpa TLS ke publik.

@@ -212,7 +212,7 @@ class _DompetScreenState extends State<DompetScreen> {
                           label: _saving
                               ? 'Mengirim...'
                               : 'Isi Saldo via Transfer',
-                          onTap: _saving ? () {} : _ajukanTopup,
+                          onTap: _saving ? null : _ajukanTopup,
                         ),
                       ],
                     ),
