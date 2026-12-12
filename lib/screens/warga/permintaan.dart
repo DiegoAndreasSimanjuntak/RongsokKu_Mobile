@@ -10,7 +10,7 @@ import '../../utils/pickup_ui_logic.dart';
 import '../../widgets/sengketa_status_info.dart';
 import 'shell.dart';
 
-// CRUD Anggota 4 — TRANSAKSI: Permintaan Penjemputan
+// CRUD Anggota 1 — Warga (permintaan penjemputan).
 //   Create : Ajukan penjemputan (ajukan.dart, 3 langkah)
 //   Read   : Daftar permintaan (tab Aktif/Selesai/Dibatalkan) · Detail
 //   Update : Edit barang, jadwal & catatan (selama belum dijemput)

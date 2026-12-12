@@ -72,7 +72,8 @@ class _PengepulVerificationGateState extends State<PengepulVerificationGate> {
       icon: LucideIcons.logOut,
     );
     if (!confirmed || !mounted) return;
-    DatabaseService.instance.currentUser = null;
+    await DatabaseService.instance.logout();
+    if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, R.beranda, (_) => false);
   }
 

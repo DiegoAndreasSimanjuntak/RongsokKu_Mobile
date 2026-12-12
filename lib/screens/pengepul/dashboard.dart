@@ -285,7 +285,7 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
                         child: PrimaryButton(
                           label: 'Terima & Jadwalkan',
                           onTap: _updating
-                              ? () {}
+                              ? null
                               : () => _updateRequest(request, 'accept'),
                         ),
                       ),

@@ -316,7 +316,7 @@ function issue_session_token(array $user): string
     return $token;
 }
 
-function authenticated_user_id(): ?int
+function bearer_session_token(): ?string
 {
     $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     if ($authorization === '' && function_exists('getallheaders')) {
@@ -330,8 +330,15 @@ function authenticated_user_id(): ?int
     if (!preg_match('/^Bearer ([A-Za-z0-9,-]+)$/', $authorization, $matches)) {
         return null;
     }
+    return $matches[1];
+}
+
+function authenticated_user_id(): ?int
+{
+    $token = bearer_session_token();
+    if ($token === null) return null;
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
-    session_id($matches[1]);
+    session_id($token);
     if (!session_start(['use_cookies' => 0, 'use_strict_mode' => 1])) {
         return null;
     }
@@ -342,6 +349,17 @@ function authenticated_user_id(): ?int
         && $expiresAt !== false && $expiresAt > time()
         ? $userId
         : null;
+}
+
+function destroy_authenticated_session(): void
+{
+    $token = bearer_session_token();
+    if ($token === null) return;
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    session_id($token);
+    if (!session_start(['use_cookies' => 0, 'use_strict_mode' => 1])) return;
+    $_SESSION = [];
+    session_destroy();
 }
 
 function current_user(PDO $pdo): ?array
@@ -1043,13 +1061,12 @@ function handle_post(PDO $pdo, string $resource, array $user, array $body, array
         $code = require_nonempty_string($body, 'code', 'Kode top-up wajib diisi.');
         $amount = require_positive_int($body['amount'] ?? null, 'Nominal top-up harus lebih besar dari nol.');
         $sender = require_nonempty_string($body, 'sender', 'Nama pengirim wajib diisi.');
-        $proof = '';
-        if (isset($_FILES['proof_image'])) {
-            $proof = store_private_image($_FILES['proof_image'], 'topups', 5 * 1024 * 1024);
-            $uploadedImagePaths[] = $proof;
-        } elseif (trim((string)($body['proof_image'] ?? '')) !== '') {
-            respond(422, ['success' => false, 'message' => 'Bukti top-up harus diunggah melalui formulir.']);
+        if (!isset($_FILES['proof_image'])
+            || ($_FILES['proof_image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            respond(422, ['success' => false, 'message' => 'Bukti transfer wajib diunggah.']);
         }
+        $proof = store_private_image($_FILES['proof_image'], 'topups', 5 * 1024 * 1024);
+        $uploadedImagePaths[] = $proof;
         $id = insert_row($pdo, 'topups', [
             'code' => $code,
             'collector_id' => $collectorId,
@@ -1835,7 +1852,10 @@ function handle_delete(PDO $pdo, string $resource, int $id, array $user): never
     if ($resource === 'transactions' || $resource === 'material_price_history') {
         respond(403, ['success' => false, 'message' => 'Data ini hanya dapat dihapus melalui proses internal.']);
     }
-    if ($resource === 'users' || $resource === 'materials' || $resource === 'collectors'
+    if ($resource === 'collectors') {
+        handle_collector_delete($pdo, $id, $user);
+    }
+    if ($resource === 'users' || $resource === 'materials'
         || $resource === 'topups' || $resource === 'disputes') {
         require_role($user, 'admin');
     }
@@ -1893,6 +1913,36 @@ function handle_delete(PDO $pdo, string $resource, int $id, array $user): never
     $statement->execute([$id]);
     if (!$statement->rowCount()) respond(404, ['success' => false, 'message' => 'Data tidak ditemukan.']);
     if ($addressTransaction) $pdo->commit();
+    respond(200, ['success' => true, 'data' => ['id' => $id]]);
+}
+
+function handle_collector_delete(PDO $pdo, int $id, array $user): never
+{
+    $pdo->beginTransaction();
+    $collectorQuery = $pdo->prepare('SELECT user_id FROM collectors WHERE id = ? FOR UPDATE');
+    $collectorQuery->execute([$id]);
+    $collector = $collectorQuery->fetch();
+    if (!$collector) respond(404, ['success' => false, 'message' => 'Lapak tidak ditemukan.']);
+    if ($user['role'] !== 'admin' && (int)$collector['user_id'] !== (int)$user['id']) {
+        respond(403, ['success' => false, 'message' => 'Tidak berhak menghapus lapak ini.']);
+    }
+
+    $historyQuery = $pdo->prepare(
+        'SELECT EXISTS(SELECT 1 FROM pickup_requests WHERE collector_id = ?) '
+        . 'OR EXISTS(SELECT 1 FROM topups WHERE collector_id = ?)'
+    );
+    $historyQuery->execute([$id, $id]);
+    if ((int)$historyQuery->fetchColumn() === 1) {
+        respond(409, [
+            'success' => false,
+            'message' => 'Lapak tidak bisa dihapus karena sudah punya permintaan atau top-up. Tutup lapak saja.',
+        ]);
+    }
+
+    $delete = $pdo->prepare('DELETE FROM collectors WHERE id = ?');
+    $delete->execute([$id]);
+    if (!$delete->rowCount()) respond(404, ['success' => false, 'message' => 'Lapak tidak ditemukan.']);
+    $pdo->commit();
     respond(200, ['success' => true, 'data' => ['id' => $id]]);
 }
 
@@ -2038,6 +2088,10 @@ function handle_api_request(PDO $pdo, array &$uploadedImagePaths): never
         if ($method !== 'POST') {
             header('Allow: POST');
             respond(405, ['success' => false, 'message' => 'Metode HTTP tidak diizinkan.']);
+        }
+        if ($action === 'logout') {
+            destroy_authenticated_session();
+            respond(200, ['success' => true, 'data' => ['logged_out' => true]]);
         }
         if ($action === 'login') handle_login($pdo, read_body());
         if ($action === 'register_collector') handle_register_collector($pdo, $uploadedImagePaths);

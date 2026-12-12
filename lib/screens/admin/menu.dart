@@ -67,6 +67,8 @@ class _AdminMenuScreenState extends State<AdminMenuScreen> {
       icon: LucideIcons.logOut,
     );
     if (ok && context.mounted) {
+      await DatabaseService.instance.logout();
+      if (!context.mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
     }
   }

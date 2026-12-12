@@ -89,7 +89,8 @@ class _PengepulMenuScreenState extends State<PengepulMenuScreen> {
       icon: LucideIcons.logOut,
     );
     if (ok && context.mounted) {
-      DatabaseService.instance.currentUser = null;
+      await DatabaseService.instance.logout();
+      if (!context.mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
     }
   }

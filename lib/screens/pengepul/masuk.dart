@@ -315,7 +315,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                                   child: OutlineButton(
                                     label: 'Tolak',
                                     onTap: _busyRequests.contains(request.id)
-                                        ? () {}
+                                        ? null
                                         : () => _tolak(request),
                                   ),
                                 ),
@@ -325,7 +325,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                                   child: PrimaryButton(
                                     label: 'Terima & Jadwalkan',
                                     onTap: _busyRequests.contains(request.id)
-                                        ? () {}
+                                        ? null
                                         : () =>
                                               _jalankanAksi(request, 'accept'),
                                   ),
@@ -337,7 +337,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                                         ? 'Mulai Jemput'
                                         : 'Input Timbang',
                                     onTap: _busyRequests.contains(request.id)
-                                        ? () {}
+                                        ? null
                                         : request.status == 'dijadwalkan'
                                         ? () => _jalankanAksi(request, 'pickup')
                                         : () => _bukaPermintaan(request),

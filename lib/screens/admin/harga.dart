@@ -6,7 +6,7 @@ import '../../widgets.dart';
 import '../../models/barang_model.dart';
 import '../../services/database_service.dart';
 
-// CRUD Anggota 2 — Entitas pengelola: ADMIN (master jenis rongsok & harga acuan)
+// CRUD Anggota 3 — Admin dan Backend (jenis/harga, verifikasi, sengketa, API/DB).
 //   Create : Tambah jenis rongsok
 //   Read   : Daftar jenis per kategori (cari & saring)
 //   Update : Edit nama, kategori, ikon & harga acuan

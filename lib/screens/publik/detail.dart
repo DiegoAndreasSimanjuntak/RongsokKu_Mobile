@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../routes.dart';
 import '../../models/barang_model.dart';
@@ -67,6 +68,20 @@ class _DetailScreenState extends State<DetailScreen> {
       .take(2)
       .map((part) => part[0].toUpperCase())
       .join();
+
+  Future<void> _salinNomorWhatsApp() async {
+    final phone = _collector?.phone.trim() ?? '';
+    if (phone.isEmpty) {
+      toast(context, 'Nomor WhatsApp lapak belum tersedia.');
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: phone));
+      if (mounted) toast(context, 'Nomor WhatsApp disalin');
+    } on PlatformException {
+      if (mounted) toast(context, 'Gagal menyalin nomor WhatsApp.');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +320,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 border: Border.all(color: AppColors.slate200),
               ),
               child: IconButton(
-                onPressed: () {},
+                onPressed: _salinNomorWhatsApp,
                 icon: const Icon(
                   LucideIcons.messageCircle,
                   size: 20,

@@ -27,7 +27,11 @@ $requestCodes = [
 ];
 $topupCodes = [];
 $temporaryUserId = null;
+$temporaryCollectorUserId = null;
+$temporaryCollectorId = null;
 $temporaryMaterialId = null;
+$temporaryProofFile = null;
+$uploadedProofPath = null;
 $demoDisputeSnapshot = null;
 $passes = 0;
 $failures = 0;
@@ -38,12 +42,13 @@ function api_request(
     array $query = [],
     ?array $body = null,
     ?string $token = null,
+    array $files = [],
 ): array {
     global $baseUrl;
     $query = ['resource' => $resource, ...$query];
     $url = $baseUrl . (str_contains($baseUrl, '?') ? '&' : '?') . http_build_query($query);
     $headers = ['Accept: application/json'];
-    if ($body !== null) $headers[] = 'Content-Type: application/json; charset=utf-8';
+    if ($body !== null && !$files) $headers[] = 'Content-Type: application/json; charset=utf-8';
     if ($token !== null && $token !== '') $headers[] = 'Authorization: Bearer ' . $token;
 
     $handle = curl_init($url);
@@ -53,7 +58,15 @@ function api_request(
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_TIMEOUT => 20,
     ]);
-    if ($body !== null) curl_setopt($handle, CURLOPT_POSTFIELDS, json_encode($body));
+    if ($files) {
+        $fields = $body ?? [];
+        foreach ($files as $field => $path) {
+            $fields[$field] = new CURLFile($path, 'image/png', basename($path));
+        }
+        curl_setopt($handle, CURLOPT_POSTFIELDS, $fields);
+    } elseif ($body !== null) {
+        curl_setopt($handle, CURLOPT_POSTFIELDS, json_encode($body));
+    }
     $raw = curl_exec($handle);
     $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
     $error = curl_error($handle);
@@ -171,6 +184,7 @@ function create_request_payload(string $code, int $materialId, ?int $collectorId
 function cleanup_test_data(): void
 {
     global $pdo, $requestCodes, $topupCodes, $temporaryUserId, $userEmail;
+    global $temporaryCollectorUserId, $temporaryCollectorId, $temporaryProofFile, $uploadedProofPath;
     global $temporaryMaterialId, $materialName, $demoDisputeSnapshot;
 
     $codeMarks = implode(',', array_fill(0, count($requestCodes), '?'));
@@ -199,6 +213,27 @@ function cleanup_test_data(): void
     }
     foreach ($topupCodes as $code) {
         $pdo->prepare('DELETE FROM topups WHERE code = ?')->execute([$code]);
+    }
+    if ($uploadedProofPath !== null) {
+        $privateRoot = getenv('RONGSOKKU_PRIVATE_STORAGE')
+            ?: dirname(dirname(dirname(__DIR__))) . DIRECTORY_SEPARATOR . 'rongsokku_private';
+        $proofFile = rtrim($privateRoot, DIRECTORY_SEPARATOR)
+            . DIRECTORY_SEPARATOR
+            . str_replace('/', DIRECTORY_SEPARATOR, $uploadedProofPath);
+        if (is_file($proofFile) && !unlink($proofFile)) {
+            throw new RuntimeException('Bukti gambar sementara tidak dapat dibersihkan.');
+        }
+    }
+    if ($temporaryProofFile !== null && is_file($temporaryProofFile)) {
+        if (!unlink($temporaryProofFile)) {
+            throw new RuntimeException('Berkas PNG sementara tidak dapat dibersihkan.');
+        }
+    }
+    if ($temporaryCollectorId !== null) {
+        $pdo->prepare('DELETE FROM collectors WHERE id = ?')->execute([$temporaryCollectorId]);
+    }
+    if ($temporaryCollectorUserId !== null) {
+        $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$temporaryCollectorUserId]);
     }
     if ($temporaryUserId !== null) {
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$temporaryUserId]);
@@ -281,6 +316,143 @@ try {
     if (!$material) throw new RuntimeException('Material Kardus tidak ditemukan.');
     $materialId = (int)$material['id'];
     $indexPrice = (int)$material['index_price'];
+
+    $temporaryCollectorEmail = "smoke-collector-{$runId}@rongsokku.test";
+    $temporaryCollectorPassword = 'SmokeCollector123!';
+    $insertUser = $pdo->prepare(
+        "INSERT INTO users (name, email, phone, role, status, password_hash) "
+        . "VALUES ('Smoke Pengepul', ?, '080000000001', 'pengepul', 'active', ?)"
+    );
+    $insertUser->execute([
+        $temporaryCollectorEmail,
+        password_hash($temporaryCollectorPassword, PASSWORD_DEFAULT),
+    ]);
+    $temporaryCollectorUserId = (int)$pdo->lastInsertId();
+    $insertCollector = $pdo->prepare(
+        "INSERT INTO collectors (user_id, name, owner, accepted_categories, is_verified) "
+        . "VALUES (?, 'Lapak Smoke', 'Smoke Pengepul', '[]', 1)"
+    );
+    $insertCollector->execute([$temporaryCollectorUserId]);
+    $temporaryCollectorId = (int)$pdo->lastInsertId();
+    $temporaryCollectorLogin = api_request('POST', 'auth', ['action' => 'login'], [
+        'email' => $temporaryCollectorEmail,
+        'password' => $temporaryCollectorPassword,
+    ]);
+    check_status('Login pengepul smoke baru', $temporaryCollectorLogin, 200);
+    $temporaryCollectorToken = (string)(response_data($temporaryCollectorLogin)['session_token'] ?? '');
+    if ($temporaryCollectorToken === '') {
+        throw new RuntimeException('Token pengepul smoke tidak diterima.');
+    }
+
+    check_status(
+        'Harga collector POST nol ditolak',
+        api_request('POST', 'collector_prices', [], [
+            'collector_id' => $temporaryCollectorId,
+            'material_id' => $materialId,
+            'price' => 0,
+        ], $temporaryCollectorToken),
+        422,
+    );
+    $temporaryPrice = api_request('POST', 'collector_prices', [], [
+        'material_id' => $materialId,
+        'price' => 700,
+    ], $temporaryCollectorToken);
+    check_status('Pengepul membuat harga beli positif', $temporaryPrice, 201);
+    $temporaryPriceId = (int)(response_data($temporaryPrice)['id'] ?? 0);
+    check_status(
+        'Harga collector PUT nol ditolak',
+        api_request('PUT', 'collector_prices', ['id' => $temporaryPriceId], [
+            'price' => 0,
+        ], $temporaryCollectorToken),
+        422,
+    );
+
+    $deleteWithHistory = api_request(
+        'DELETE',
+        'collectors',
+        ['id' => $primaryCollectorId],
+        null,
+        $tokens['pengepul'],
+    );
+    check_status('Lapak yang memiliki riwayat tidak dapat dihapus', $deleteWithHistory, 409);
+    check_case(
+        'Penolakan hapus lapak menyertakan alasan penutupan',
+        ($deleteWithHistory['json']['message'] ?? '') ===
+            'Lapak tidak bisa dihapus karena sudah punya permintaan atau top-up. Tutup lapak saja.',
+    );
+    $deletedCollectorId = $temporaryCollectorId;
+    check_status(
+        'Pemilik dapat menghapus lapak tanpa riwayat',
+        api_request(
+            'DELETE',
+            'collectors',
+            ['id' => $temporaryCollectorId],
+            null,
+            $temporaryCollectorToken,
+        ),
+        200,
+    );
+    $remainingPrices = $pdo->prepare('SELECT COUNT(*) FROM collector_prices WHERE collector_id = ?');
+    $remainingPrices->execute([$deletedCollectorId]);
+    check_case('Harga beli ikut terhapus melalui cascade', (int)$remainingPrices->fetchColumn() === 0);
+    $temporaryCollectorId = null;
+    $reloginWithoutCollector = api_request('POST', 'auth', ['action' => 'login'], [
+        'email' => $temporaryCollectorEmail,
+        'password' => $temporaryCollectorPassword,
+    ]);
+    check_status('Pengepul tetap dapat login setelah lapaknya dihapus', $reloginWithoutCollector, 200);
+    $orphanCollectorToken = (string)(response_data($reloginWithoutCollector)['session_token'] ?? '');
+    $orphanCollectorRequests = api_request(
+        'GET',
+        'pickup_requests',
+        [],
+        null,
+        $orphanCollectorToken,
+    );
+    check_status('Akun tanpa lapak mendapat respons terkelola', $orphanCollectorRequests, 403);
+
+    $proofCode = "SMOKE-PROOF-{$runId}";
+    $topupCodes[] = $proofCode;
+    $proofPayload = [
+        'code' => $proofCode,
+        'amount' => 50000,
+        'sender' => 'Smoke test',
+    ];
+    $missingProof = api_request(
+        'POST',
+        'topups',
+        [],
+        $proofPayload,
+        $tokens['pengepul'],
+    );
+    check_status('Top-up tanpa bukti ditolak', $missingProof, 422);
+    check_case(
+        'Top-up tanpa bukti memberikan pesan yang sesuai',
+        ($missingProof['json']['message'] ?? '') === 'Bukti transfer wajib diunggah.',
+    );
+    $proofTempFile = tempnam(sys_get_temp_dir(), 'rsk-smoke-');
+    $png = base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r3sAAAAASUVORK5CYII=',
+        true,
+    );
+    if ($proofTempFile === false || $png === false) {
+        throw new RuntimeException('Berkas PNG sementara tidak dapat dibuat.');
+    }
+    $temporaryProofFile = $proofTempFile;
+    if (file_put_contents($temporaryProofFile, $png) === false) {
+        throw new RuntimeException('Berkas PNG sementara tidak dapat dibuat.');
+    }
+    $topupWithProof = api_request(
+        'POST',
+        'topups',
+        [],
+        $proofPayload,
+        $tokens['pengepul'],
+        ['proof_image' => $temporaryProofFile],
+    );
+    check_status('Top-up dengan bukti PNG berhasil', $topupWithProof, 201);
+    $uploadedProofPath = response_data($topupWithProof)['proof_image'] ?? null;
+    check_case('Bukti top-up tersimpan sebagai gambar privat', is_string($uploadedProofPath) && $uploadedProofPath !== '');
 
     check_status('GET materials publik', api_request('GET', 'materials'), 200);
     check_status('GET statistik publik', api_request('GET', 'stats'), 200);
@@ -482,6 +654,39 @@ try {
     check_status(
         'Warga dapat membaca akunnya sendiri',
         api_request('GET', 'users', ['id' => $temporaryUserId], null, $testToken),
+        200,
+    );
+    check_status(
+        'Ganti kata sandi dengan sandi lama keliru ditolak',
+        api_request('PUT', 'users', ['id' => $temporaryUserId], [
+            'old_password' => 'WrongOldPass!',
+            'password' => 'SmokeNewPass123!',
+        ], $testToken),
+        422,
+    );
+    check_status(
+        'Kata sandi baru di bawah delapan karakter ditolak',
+        api_request('PUT', 'users', ['id' => $temporaryUserId], [
+            'old_password' => $userPassword,
+            'password' => 'short',
+        ], $testToken),
+        422,
+    );
+    $userPassword = 'SmokeNewPass123!';
+    check_status(
+        'Pemilik dapat mengganti kata sandi dengan sandi lama',
+        api_request('PUT', 'users', ['id' => $temporaryUserId], [
+            'old_password' => 'SmokePass123!',
+            'password' => $userPassword,
+        ], $testToken),
+        200,
+    );
+    check_status(
+        'Kata sandi baru dapat dipakai untuk login',
+        api_request('POST', 'auth', ['action' => 'login'], [
+            'email' => $userEmail,
+            'password' => $userPassword,
+        ]),
         200,
     );
     check_status(
@@ -749,17 +954,15 @@ try {
             200,
         );
     }
-    check_status(
-        'Timbang permintaan uji sengketa',
-        api_request(
-            'POST',
-            'pickup_requests',
-            ['action' => 'weigh', 'id' => $disputableId],
-            ['items' => [['material_id' => $materialId, 'actual_kg' => 1]]],
-            $tokens['pengepul'],
-        ),
-        200,
+    $disputeWeigh = api_request(
+        'POST',
+        'pickup_requests',
+        ['action' => 'weigh', 'id' => $disputableId],
+        ['items' => [['material_id' => $materialId, 'actual_kg' => 1]]],
+        $tokens['pengepul'],
     );
+    check_status('Timbang permintaan uji sengketa', $disputeWeigh, 200);
+    $disputeInitialTotal = (int)(response_data($disputeWeigh)['final_total'] ?? 0);
     check_status(
         'Warga mengajukan sengketa melalui aksi khusus',
         api_request(
@@ -779,7 +982,37 @@ try {
         $testToken,
     );
     check_status('GET sengketa difilter untuk permintaan warga', $requestDisputes, 200);
-    check_case('Sengketa yang dibuat terlihat oleh pemilik', count(response_data($requestDisputes)) === 1);
+    $createdDisputes = response_data($requestDisputes);
+    check_case('Sengketa yang dibuat terlihat oleh pemilik', count($createdDisputes) === 1);
+    $createdDisputeId = (int)($createdDisputes[0]['id'] ?? 0);
+    $resolvedTotal = max(0, $disputeInitialTotal - 500);
+    $resolved = api_request(
+        'POST',
+        'disputes',
+        ['action' => 'resolve', 'id' => $createdDisputeId],
+        ['resolution' => 'Kompromi', 'resolved_total' => $resolvedTotal],
+        $tokens['admin'],
+    );
+    check_status('Admin menetapkan total hasil sengketa', $resolved, 200);
+    $confirmedDispute = api_request(
+        'POST',
+        'pickup_requests',
+        ['action' => 'confirm', 'id' => $disputableId],
+        [],
+        $testToken,
+    );
+    check_status('Warga mengonfirmasi hasil sengketa', $confirmedDispute, 200);
+    $transactionAfterDispute = $pdo->prepare(
+        'SELECT final_total, commission FROM transactions WHERE request_id = ?'
+    );
+    $transactionAfterDispute->execute([$disputableId]);
+    $resolvedTransaction = $transactionAfterDispute->fetch();
+    check_case(
+        'Transaksi memakai resolved_total dan komisi 5%',
+        $resolvedTransaction
+            && (int)$resolvedTransaction['final_total'] === $resolvedTotal
+            && (int)$resolvedTransaction['commission'] === (int)round($resolvedTotal * 0.05),
+    );
 
     $noDepositRequest = api_request(
         'POST',
@@ -869,12 +1102,23 @@ try {
         $testToken,
     );
     check_status('Pemilik dapat menonaktifkan akun dengan kata sandi', $deactivate, 200);
+    $inactiveLogin = api_request('POST', 'auth', ['action' => 'login'], [
+        'email' => $userEmail,
+        'password' => $userPassword,
+    ]);
+    check_status('Login akun inactive ditolak', $inactiveLogin, 401);
+    check_case(
+        'Login inactive menjelaskan bahwa akun dinonaktifkan',
+        ($inactiveLogin['json']['message'] ?? '') === 'Akun ini sudah dinonaktifkan.',
+    );
     check_status(
-        'Login akun inactive ditolak',
-        api_request('POST', 'auth', ['action' => 'login'], [
-            'email' => $userEmail,
-            'password' => $userPassword,
-        ]),
+        'Logout mencabut sesi pengepul',
+        api_request('POST', 'auth', ['action' => 'logout'], [], $tokens['pengepul3']),
+        200,
+    );
+    check_status(
+        'Token setelah logout ditolak',
+        api_request('GET', 'topups', [], null, $tokens['pengepul3']),
         401,
     );
 } catch (Throwable $error) {

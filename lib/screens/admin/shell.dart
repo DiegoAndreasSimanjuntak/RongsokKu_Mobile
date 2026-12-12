@@ -7,7 +7,7 @@ const _items = [
   NavItem(LucideIcons.house, 'Beranda'),
   NavItem(LucideIcons.shieldCheck, 'Verifikasi'),
   NavItem(LucideIcons.wallet, 'Top-up'),
-  NavItem(LucideIcons.truck, 'Transaksi'),
+  NavItem(LucideIcons.scale, 'Sengketa'),
   NavItem(LucideIcons.menu, 'Lainnya'),
 ];
 

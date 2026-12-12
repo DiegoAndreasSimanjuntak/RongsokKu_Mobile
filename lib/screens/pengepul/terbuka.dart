@@ -188,7 +188,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
                     .toList(),
                 value: '± ${rupiah(request.estimatedTotal)}',
                 onTake: _busy.contains(request.id)
-                    ? () {}
+                    ? null
                     : () => _ambil(request),
               ),
               const SizedBox(height: 12),
@@ -206,7 +206,7 @@ class _OpenCard extends StatelessWidget {
   final String place;
   final List<String> tags;
   final String value;
-  final VoidCallback onTake;
+  final VoidCallback? onTake;
   const _OpenCard({
     required this.code,
     required this.ago,

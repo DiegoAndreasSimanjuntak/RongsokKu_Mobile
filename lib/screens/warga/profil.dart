@@ -11,7 +11,7 @@ import '../../models/address_model.dart';
 import '../../services/database_service.dart';
 import 'shell.dart';
 
-// CRUD Anggota 1 — Entitas kunci: WARGA
+// CRUD Anggota 1 — Warga (profil, alamat, dan permintaan).
 //   Create : Daftar akun (publik/daftar.dart) · Tambah alamat
 //   Read   : Profil & daftar alamat
 //   Update : Edit profil · Edit alamat · Jadikan alamat utama
@@ -22,12 +22,15 @@ class ProfilData {
   String nama, wa, email;
   String avatarImage;
   File? avatarFile;
+  String oldPassword, newPassword;
   ProfilData(
     this.nama,
     this.wa,
     this.email, {
     this.avatarImage = '',
     this.avatarFile,
+    this.oldPassword = '',
+    this.newPassword = '',
   });
   ProfilData copy() => ProfilData(
     nama,
@@ -36,6 +39,20 @@ class ProfilData {
     avatarImage: avatarImage,
     avatarFile: avatarFile,
   );
+}
+
+String? profilePasswordValidationError({
+  required String oldPassword,
+  required String newPassword,
+  required String confirmation,
+}) {
+  if (newPassword.isEmpty) return null;
+  if (newPassword.length < 8) return 'Kata sandi baru minimal 8 karakter.';
+  if (oldPassword.isEmpty) return 'Kata sandi lama wajib diisi.';
+  if (confirmation != newPassword) {
+    return 'Konfirmasi kata sandi baru tidak sama.';
+  }
+  return null;
 }
 
 /// Data satu alamat penjemputan (hanya untuk tampilan).
@@ -167,6 +184,8 @@ class _ProfilScreenState extends State<ProfilScreen> {
             phone: r.wa,
             avatarImage: avatarImage,
           ),
+          oldPassword: r.oldPassword,
+          newPassword: r.newPassword,
         );
         if (!mounted) return;
         DatabaseService.instance.currentUser = saved;
@@ -297,6 +316,20 @@ class _ProfilScreenState extends State<ProfilScreen> {
     } catch (error) {
       if (mounted) toast(context, 'Gagal mengubah alamat utama: $error');
     }
+  }
+
+  Future<void> _keluar() async {
+    final confirmed = await confirmDialog(
+      context,
+      title: 'Keluar dari akun?',
+      message: 'Kamu dapat masuk kembali kapan saja.',
+      confirm: 'Keluar',
+      icon: LucideIcons.logOut,
+    );
+    if (!confirmed || !mounted) return;
+    await DatabaseService.instance.logout();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, R.beranda, (route) => false);
   }
 
   Future<void> _nonaktifkan() async {
@@ -458,11 +491,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
                   icon: LucideIcons.logOut,
                   title: 'Keluar',
                   danger: true,
-                  onTap: () => Navigator.pushNamedAndRemoveUntil(
-                    context,
-                    R.beranda,
-                    (r) => false,
-                  ),
+                  onTap: _keluar,
                 ),
                 const Sep(),
                 MenuTile(
@@ -632,6 +661,9 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
   late final _nama = TextEditingController(text: _awal.nama);
   late final _wa = TextEditingController(text: _awal.wa);
   late final _email = TextEditingController(text: _awal.email);
+  final _oldPassword = TextEditingController();
+  final _newPassword = TextEditingController();
+  final _passwordConfirmation = TextEditingController();
   bool _init = false;
   File? _newAvatar;
   bool _pickingAvatar = false;
@@ -652,12 +684,24 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
     _nama.dispose();
     _wa.dispose();
     _email.dispose();
+    _oldPassword.dispose();
+    _newPassword.dispose();
+    _passwordConfirmation.dispose();
     super.dispose();
   }
 
   void _simpan() {
     if (_nama.text.trim().isEmpty || _wa.text.trim().isEmpty) {
       toast(context, 'Nama dan nomor WhatsApp wajib diisi');
+      return;
+    }
+    final passwordError = profilePasswordValidationError(
+      oldPassword: _oldPassword.text,
+      newPassword: _newPassword.text,
+      confirmation: _passwordConfirmation.text,
+    );
+    if (passwordError != null) {
+      toast(context, passwordError);
       return;
     }
     Navigator.pop(
@@ -668,6 +712,8 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
         _email.text.trim(),
         avatarImage: _awal.avatarImage,
         avatarFile: _newAvatar,
+        oldPassword: _newPassword.text.isEmpty ? '' : _oldPassword.text,
+        newPassword: _newPassword.text,
       ),
     );
   }
@@ -782,14 +828,31 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
           const SizedBox(height: 4),
           Text('Kosongkan jika tidak ingin mengganti.', style: T.s),
           const SizedBox(height: 12),
-          const LabeledField(
+          LabeledField(
             'Kata sandi lama',
-            AppTextField(hint: '••••••••', obscure: true),
+            AppTextField(
+              hint: '••••••••',
+              obscure: true,
+              controller: _oldPassword,
+            ),
           ),
           const SizedBox(height: 16),
-          const LabeledField(
+          LabeledField(
             'Kata sandi baru',
-            AppTextField(hint: 'Minimal 8 karakter', obscure: true),
+            AppTextField(
+              hint: 'Minimal 8 karakter',
+              obscure: true,
+              controller: _newPassword,
+            ),
+          ),
+          const SizedBox(height: 16),
+          LabeledField(
+            'Konfirmasi kata sandi baru',
+            AppTextField(
+              hint: 'Ulangi kata sandi baru',
+              obscure: true,
+              controller: _passwordConfirmation,
+            ),
           ),
         ],
       ),

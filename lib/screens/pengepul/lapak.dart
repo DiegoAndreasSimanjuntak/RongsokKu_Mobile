@@ -12,7 +12,7 @@ import '../../models/pengepul_model.dart';
 import '../../services/database_service.dart';
 import '../admin/harga.dart' show JenisData, kategoriList;
 
-// CRUD Anggota 3 — Entitas target: PENGEPUL / LAPAK
+// CRUD Anggota 2 — Pengepul (lapak, harga beli, dan top-up).
 //   Create : Registrasi lapak (publik/daftar.dart) · Tambah harga beli
 //   Read   : Profil lapak & daftar harga beli
 //   Update : Edit profil lapak · Edit harga beli · Buka/tutup lapak
@@ -422,10 +422,18 @@ class _LapakScreenState extends State<LapakScreen> {
     try {
       await DatabaseService.instance.deletePengepul(_lapak.id!);
       if (!mounted) return;
+      await DatabaseService.instance.logout();
+      if (!mounted) return;
       toast(context, 'Lapak dihapus');
       Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
     } catch (error) {
-      if (mounted) toast(context, 'Gagal menghapus lapak: $error');
+      if (!mounted) return;
+      toast(
+        context,
+        error is DatabaseException
+            ? error.message
+            : 'Gagal menghapus lapak: $error',
+      );
     }
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -356,7 +357,12 @@ class DatabaseService {
         return http.Response.fromStream(await request.send());
       }, (data) => data['image_path']?.toString() ?? '');
 
-  Future<UserModel> updateUser(int id, UserModel user) async {
+  Future<UserModel> updateUser(
+    int id,
+    UserModel user, {
+    String? oldPassword,
+    String? newPassword,
+  }) async {
     final values = user.toMap();
     final allowed = currentUser?.role == 'admin'
         ? {'name', 'email', 'phone', 'role', 'status', 'avatar_image'}
@@ -364,6 +370,10 @@ class DatabaseService {
     final profile = Map<String, dynamic>.fromEntries(
       values.entries.where((entry) => allowed.contains(entry.key)),
     );
+    if (newPassword != null && newPassword.isNotEmpty) {
+      profile['old_password'] = oldPassword ?? '';
+      profile['password'] = newPassword;
+    }
     final saved = await _update('users', id, profile, UserModel.fromMap);
     final sessionToken = saved.sessionToken.isNotEmpty
         ? saved.sessionToken
@@ -371,6 +381,30 @@ class DatabaseService {
         ? currentUser!.sessionToken
         : user.sessionToken;
     return saved.copyWith(sessionToken: sessionToken);
+  }
+
+  Future<void> logout() async {
+    final token = currentUser?.sessionToken ?? '';
+    try {
+      if (token.isNotEmpty) {
+        await http
+            .post(
+              _uri('auth', query: {'action': 'logout'}),
+              headers: _jsonHeaders,
+              body: '{}',
+            )
+            .timeout(_timeout);
+      }
+    } on http.ClientException {
+      // The local session must still be cleared when the API is unreachable.
+    } on SocketException {
+      // The local session must still be cleared when the API is unreachable.
+    } on TimeoutException {
+      // The local session must still be cleared when the API is unreachable.
+    } finally {
+      currentUser = null;
+      _sessionExpiredHandled = false;
+    }
   }
 
   Future<void> deleteUser(int id) => _delete('users', id);

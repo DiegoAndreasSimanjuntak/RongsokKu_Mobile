@@ -123,4 +123,105 @@ void main() {
       expect(service.currentUser, isNull);
     },
   );
+
+  test('logout sends its bearer token and clears the local user', () async {
+    service.currentUser = const UserModel(
+      id: 8,
+      name: 'Warga',
+      email: 'warga@example.test',
+      phone: '',
+      role: 'warga',
+      sessionToken: 'logout-token',
+    );
+
+    await http.runWithClient(
+      service.logout,
+      () => MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.queryParameters, {
+          'resource': 'auth',
+          'action': 'logout',
+        });
+        expect(request.headers['authorization'], 'Bearer logout-token');
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'logged_out': true},
+          }),
+          200,
+        );
+      }),
+    );
+
+    expect(service.currentUser, isNull);
+  });
+
+  test('logout clears the local user when the API is unreachable', () async {
+    service.currentUser = const UserModel(
+      id: 8,
+      name: 'Warga',
+      email: 'warga@example.test',
+      phone: '',
+      role: 'warga',
+      sessionToken: 'offline-token',
+    );
+
+    await http.runWithClient(
+      service.logout,
+      () => MockClient(
+        (_) => Future<http.Response>.error(
+          http.ClientException('API tidak tersedia'),
+        ),
+      ),
+    );
+
+    expect(service.currentUser, isNull);
+  });
+
+  test('updateUser includes old and new passwords when requested', () async {
+    service.currentUser = const UserModel(
+      id: 8,
+      name: 'Warga',
+      email: 'warga@example.test',
+      phone: '',
+      role: 'warga',
+      sessionToken: 'profile-token',
+    );
+
+    await http.runWithClient(
+      () async {
+        await service.updateUser(
+          8,
+          service.currentUser!,
+          oldPassword: 'OldPass123!',
+          newPassword: 'NewPass123!',
+        );
+      },
+      () => MockClient((request) async {
+        expect(request.method, 'PUT');
+        expect(request.headers['authorization'], 'Bearer profile-token');
+        expect(jsonDecode(request.body), {
+          'name': 'Warga',
+          'email': 'warga@example.test',
+          'phone': '',
+          'avatar_image': '',
+          'old_password': 'OldPass123!',
+          'password': 'NewPass123!',
+        });
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'id': 8,
+              'name': 'Warga',
+              'email': 'warga@example.test',
+              'phone': '',
+              'role': 'warga',
+            },
+          }),
+          200,
+        );
+      }),
+    );
+  });
 }

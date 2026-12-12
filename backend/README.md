@@ -55,6 +55,7 @@ demo row to fill and submit its credentials:
 | Pengepul | `demo.pengepul@rongsokku.test` | `Demo12345!` |
 | Pengepul (Lapak Berkah) | `demo.pengepul2@rongsokku.test` | `Demo12345!` |
 | Pengepul (Mandiri Adiarsa) | `demo.pengepul3@rongsokku.test` | `Demo12345!` |
+| Pengepul (pending / menunggu verifikasi) | `demo.verifikasi@rongsokku.test` | `Demo12345!` |
 | Admin | `demo.admin@rongsokku.test` | `Demo12345!` |
 
 The seed creates three verified demo collectors with different categories,
@@ -152,13 +153,14 @@ public reads, and warga registration, requests require
 | Route | Methods / actions | Purpose and access |
 | --- | --- | --- |
 | `?resource=auth&action=login` | `POST` | Login for active or pending accounts; inactive accounts are rejected. |
+| `?resource=auth&action=logout` | `POST` | Invalidates the bearer session; no role is required. |
 | `?resource=auth&action=register_collector` | `POST` | Public collector registration; creates a pending account. |
 | `?resource=users` | `GET`, `POST`, `PUT`, `DELETE` | Self/admin access per matrix; public `POST` always registers a warga. |
 | `?resource=users&action=deactivate&id=...` | `POST` | Signed-in owner confirms with password; account becomes inactive. |
 | `?resource=addresses` | `GET`, `POST`, `PUT`, `DELETE` | Owner/admin address management; a main address is protected while alternatives exist. |
 | `?resource=materials` | `GET`, `POST`, `PUT`, `DELETE` | Public catalog reads; admin writes. Changed index prices are recorded. |
 | `?resource=material_price_history&material_id=...&days=...` | `GET` | Public price history; writes are internal only. |
-| `?resource=collectors` | `GET`, `PUT`, `DELETE` | Public verified listings; owner/admin profile and admin verification controls. |
+| `?resource=collectors` | `GET`, `PUT`, `DELETE` | Public verified listings; owner/admin profile and admin verification controls. Owner/admin may delete only without request or top-up history. |
 | `?resource=collectors&action=metrics&id=...` | `GET` | Public verified-lapak metrics; owner/admin may view unverified-lapak metrics. |
 | `?resource=collector_prices` | `GET`, `POST`, `PUT`, `DELETE` | Public reads; verified owner or admin writes. |
 | `?resource=pickup_requests` | `GET`, `POST`, `PUT`, `DELETE` | Role-filtered request access; only warga create/edit, with deletes limited by status. |
@@ -166,7 +168,7 @@ public reads, and warga registration, requests require
 | `?resource=pickup_requests&action=<action>&id=...` | `POST` | `accept`, `reject`, `cancel`, `pickup`, `weigh`, `confirm`, or `dispute` state actions. |
 | `?resource=stats` | `GET` | Public aggregate totals from completed pickups. |
 | `?resource=transactions` | `GET` | Related warga, collector, or admin reads; creation is internal to `confirm`. |
-| `?resource=topups` | `GET`, `POST`, `PUT`, `DELETE` | Owner-collector/admin access; top-up rejection requires a note. |
+| `?resource=topups` | `GET`, `POST`, `PUT`, `DELETE` | Owner-collector/admin access; POST requires a transfer-proof image and rejection requires a note. |
 | `?resource=disputes` | `GET`, `DELETE` | Related warga, collector, or admin reads; deletion is admin-only. |
 | `?resource=disputes&action=resolve&id=...` | `POST` | Admin resolves a pending dispute. |
 | `?resource=media&action=...&id=...` | `POST` | Authenticated image uploads for profile, collector verification/shop, pickup, and top-up proof. |
@@ -196,13 +198,13 @@ An owner means the warga or collector linked to the requested row.
 | --- | --- | --- | --- | --- |
 | `materials` | Public | Admin | Admin; validates price range and records changed index prices | Admin |
 | `material_price_history` | Public; supports `material_id` and `days` | Internal only | Internal only | Internal only |
-| `collectors` | Public verified profiles only; owner/admin see full profile | Admin | Owner profile fields; admin verification/administrative fields | Admin |
+| `collectors` | Public verified profiles only; owner/admin see full profile | Admin | Owner profile fields; admin verification/administrative fields | Owner or admin only when no requests or top-ups reference the lapak |
 | `collector_prices` | Public | Verified owner or admin | Verified owner (own rows) or admin | Verified owner (own rows) or admin |
 | `users` | Admin all; other users self only | Public warga registration; role is forced to `warga` | Self profile or admin; role/status admin-only | Admin |
 | `addresses` | Owner or admin | Authenticated owner; `user_id` is taken from session (admin may select owner) | Owner or admin | Owner or admin; a primary address can only be deleted if it is the user's only address |
 | `pickup_requests` | Warga own; collector assigned; verified collectors may use `open=1`; admin all | Warga only; server prices and calculates totals | Warga owner edits while `menunggu`/`dijadwalkan`; status changes use actions | Warga owner only when completed/cancelled, or admin |
 | `transactions` | Warga owner, related collector, or admin | Internal confirmation action only | Internal confirmation action only | Internal only |
-| `topups` | Owning collector or admin | Owning verified collector | Admin; rejection requires a note | Admin |
+| `topups` | Owning collector or admin | Owning verified collector; transfer-proof image required | Admin; rejection requires a note | Admin |
 | `disputes` | Warga owner, related collector, or admin | Internal pickup `dispute` action only | Admin resolution only | Admin |
 | `stats` | Public | Not allowed | Not allowed | Not allowed |
 | `media`, `private_media` | Private media requires owner/admin token | Owner/admin upload | Not allowed | Not allowed |
@@ -247,6 +249,7 @@ php backend\tests\api_smoke.php http://127.0.0.1:8000/api.php
 
 The URL can also be supplied with `RONGSOKKU_API_URL`. The script logs into
 the seeded demo roles, uses temporary uniquely named rows, tests permissions
-and pickup transitions (including simultaneous claims), and removes its
-temporary database rows afterward. It requires PHP's `curl` and `pdo_mysql`
-extensions.
+and pickup transitions (including simultaneous claims), required top-up proof,
+lapak deletion, session logout, and dispute resolution totals. It removes its
+temporary database rows and uploaded image afterward. It requires PHP's `curl`
+and `pdo_mysql` extensions.
