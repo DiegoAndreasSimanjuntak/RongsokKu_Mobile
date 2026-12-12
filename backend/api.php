@@ -55,7 +55,7 @@ $resources = [
     ],
     'pickup_requests' => [
         'table' => 'pickup_requests',
-        'fields' => ['code', 'user_id', 'collector_id', 'status', 'pickup_date', 'time_slot', 'address', 'notes', 'cancel_reason', 'items', 'estimated_weight', 'estimated_total', 'final_weight', 'final_total', 'photo_image'],
+        'fields' => ['code', 'user_id', 'collector_id', 'status', 'pickup_date', 'time_slot', 'scheduled_at', 'picked_at', 'weighed_at', 'completed_at', 'cancelled_by', 'address', 'notes', 'cancel_reason', 'items', 'estimated_weight', 'estimated_total', 'final_weight', 'final_total', 'photo_image'],
         'filters' => ['id', 'code', 'user_id', 'collector_id', 'status'],
         'json' => ['address', 'items'],
     ],
@@ -134,6 +134,81 @@ function ensure_image_schema(PDO $pdo): void
                     );
                     if (!$recheck->fetch()) throw $error;
                 }
+            }
+        }
+    }
+}
+
+function ensure_schema_v2(PDO $pdo): void
+{
+    ensure_image_schema($pdo);
+
+    $columnQuery = $pdo->prepare(
+        'SELECT COLUMN_TYPE, IS_NULLABLE FROM information_schema.COLUMNS '
+        . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
+    );
+    $columnQuery->execute(['pickup_requests', 'collector_id']);
+    $collectorColumn = $columnQuery->fetch();
+    if ($collectorColumn && $collectorColumn['IS_NULLABLE'] !== 'YES') {
+        $pdo->exec('ALTER TABLE pickup_requests MODIFY collector_id BIGINT UNSIGNED NULL');
+    }
+
+    $columnQuery->execute(['pickup_requests', 'status']);
+    $statusColumn = $columnQuery->fetch();
+    if ($statusColumn && !str_contains($statusColumn['COLUMN_TYPE'], "'dijemput'")) {
+        $pdo->exec(
+            "ALTER TABLE pickup_requests MODIFY status "
+            . "ENUM('menunggu','dijadwalkan','dijemput','ditimbang','selesai','dibatalkan') "
+            . "NOT NULL DEFAULT 'menunggu'"
+        );
+    }
+
+    $columns = [
+        'scheduled_at' => 'DATETIME NULL',
+        'picked_at' => 'DATETIME NULL',
+        'weighed_at' => 'DATETIME NULL',
+        'completed_at' => 'DATETIME NULL',
+        'cancelled_by' => 'VARCHAR(16) NULL',
+    ];
+    foreach ($columns as $column => $definition) {
+        $columnQuery->execute(['pickup_requests', $column]);
+        if (!$columnQuery->fetch()) {
+            try {
+                $pdo->exec("ALTER TABLE pickup_requests ADD COLUMN `{$column}` {$definition}");
+            } catch (PDOException $error) {
+                $columnQuery->execute(['pickup_requests', $column]);
+                if (!$columnQuery->fetch()) throw $error;
+            }
+        }
+    }
+
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS material_price_history ('
+        . 'id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, '
+        . 'material_id BIGINT UNSIGNED NOT NULL, '
+        . 'index_price INT UNSIGNED NOT NULL, '
+        . 'recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, '
+        . 'INDEX idx_material_price_history_material_recorded (material_id, recorded_at), '
+        . 'FOREIGN KEY (material_id) REFERENCES materials(id) ON DELETE CASCADE'
+        . ')'
+    );
+
+    $constraintQuery = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS '
+        . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ?'
+    );
+    foreach ([
+        ['materials', 'chk_materials_prices', 'price_min > 0 AND price_min <= index_price AND index_price <= price_max'],
+        ['pickup_requests', 'chk_pickup_requests_estimated_weight', 'estimated_weight >= 1'],
+    ] as [$table, $constraint, $condition]) {
+        $constraintQuery->execute([$table, $constraint]);
+        if ((int)$constraintQuery->fetchColumn() > 0) continue;
+        try {
+            $pdo->exec("ALTER TABLE `{$table}` ADD CONSTRAINT `{$constraint}` CHECK ({$condition})");
+        } catch (PDOException $error) {
+            $constraintQuery->execute([$table, $constraint]);
+            if ((int)$constraintQuery->fetchColumn() === 0) {
+                error_log("Optional schema check {$constraint} was not added: {$error->getMessage()}");
             }
         }
     }
@@ -335,7 +410,7 @@ $uploadedImagePaths = [];
 
 try {
     $pdo = database_connection();
-    ensure_image_schema($pdo);
+    ensure_schema_v2($pdo);
     $method = $_SERVER['REQUEST_METHOD'];
     $resource = $_GET['resource'] ?? '';
 

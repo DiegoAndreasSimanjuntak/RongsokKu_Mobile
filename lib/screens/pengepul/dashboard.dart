@@ -98,6 +98,11 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
           ? 'Ditolak oleh pengepul'
           : request.cancelReason,
       items: request.items,
+      scheduledAt: request.scheduledAt,
+      pickedAt: request.pickedAt,
+      weighedAt: request.weighedAt,
+      completedAt: request.completedAt,
+      cancelledBy: request.cancelledBy,
       estimatedWeight: request.estimatedWeight,
       estimatedTotal: request.estimatedTotal,
       photoImage: request.photoImage,

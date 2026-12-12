@@ -84,6 +84,11 @@ class _RincianScreenState extends State<RincianScreen> {
         notes: request.notes,
         cancelReason: request.cancelReason,
         items: request.items,
+        scheduledAt: request.scheduledAt,
+        pickedAt: request.pickedAt,
+        weighedAt: request.weighedAt,
+        completedAt: request.completedAt,
+        cancelledBy: request.cancelledBy,
         estimatedWeight: request.estimatedWeight,
         estimatedTotal: request.estimatedTotal,
         finalWeight: request.finalWeight,
@@ -181,6 +186,7 @@ class _RincianScreenState extends State<RincianScreen> {
   String _statusLabel(String status) => switch (status) {
     'menunggu' => 'Menunggu Respons',
     'dijadwalkan' => 'Dijadwalkan',
+    'dijemput' => 'Sedang Dijemput',
     'ditimbang' => 'Menunggu Konfirmasi',
     'selesai' => 'Selesai',
     'dibatalkan' => 'Dibatalkan',
@@ -284,7 +290,7 @@ class _RincianScreenState extends State<RincianScreen> {
                                       style: T.bodyBold,
                                     ),
                                     Text(
-                                      '${request.items[i]['weight_kg'] ?? 0} kg · ${rupiah(int.tryParse(request.items[i]['price']?.toString() ?? '') ?? 0)}/kg',
+                                      '${request.items[i]['actual_kg'] ?? request.items[i]['weight_kg'] ?? 0} kg · ${rupiah(int.tryParse(request.items[i]['price']?.toString() ?? '') ?? 0)}/kg',
                                       style: T.s,
                                     ),
                                   ],
@@ -293,7 +299,9 @@ class _RincianScreenState extends State<RincianScreen> {
                               Text(
                                 rupiah(
                                   ((double.tryParse(
-                                                request.items[i]['weight_kg']
+                                                (request.items[i]['actual_kg'] ??
+                                                            request
+                                                                .items[i]['weight_kg'])
                                                         ?.toString() ??
                                                     '',
                                               ) ??

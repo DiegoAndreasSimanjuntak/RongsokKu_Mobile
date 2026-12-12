@@ -10,7 +10,9 @@ Flutter uses this PHP REST API; it must not connect to MySQL directly.
 3. Import `schema.sql` in phpMyAdmin or run it with the MySQL client. It creates
    the `rongsokku_mobile` database, sample material-price rows, and isolated
    demo accounts/data. The seed uses reserved demo emails and stable demo codes;
-   importing it again does not duplicate those rows or reset demo activity.
+   re-importing it is idempotent and only normalizes the named phase fixtures.
+   The script upgrades existing schemas idempotently; the API also checks and
+   applies schema v2 when called against an older database.
 4. Ensure the PHP `pdo_mysql` extension is enabled. `config.php` defaults to
    Laragon's usual local `root` account with an empty password; set
    `RONGSOKKU_DB_HOST`, `RONGSOKKU_DB_NAME`, `RONGSOKKU_DB_USER`, and
@@ -58,8 +60,9 @@ demo row to fill and submit its credentials:
 The seed creates three verified demo collectors with different categories,
 distances, ratings, availability, and buying prices so warga can compare
 listings. Sample activity is attached only to the demo warga and primary demo
-collector: address, collector prices, pickup requests, a completed transaction,
-approved and pending top-ups, and an open dispute. The two additional demo
+collector: address, collector prices, open and assigned pickup requests, a
+weighing example, a completed transaction, approved and pending top-ups, and
+an open dispute. The two additional demo
 collectors and newly registered collectors have their own collector IDs and no
 top-ups or transactions, so their starting balance is zero. A separate pending
 collector account populates the admin verification queue.
@@ -74,9 +77,9 @@ WHERE email = 'your-admin-email@example.com';
 ```
 
 If `rongsokku_mobile` already exists, importing the updated `schema.sql` again
-is safe for these seeds: it adds missing demo rows and skips existing material
-names, demo emails, request codes, top-up codes, and dispute codes. It does not
-delete existing users or transactions.
+is safe: it adds missing demo rows, skips existing material names and demo
+accounts, and normalizes the named pickup/dispute fixtures. It does not delete
+existing users or unrelated transactions.
 
 Register collector accounts through the app; they remain pending until an
 admin verifies them. The verification screen displays the uploaded KTP and
@@ -97,6 +100,10 @@ creates a corresponding `transactions` row with the final totals and commission.
 Collectors need an available deposit balance of at least Rp 50.000 to accept a
 pickup request; the API checks this balance during the status change.
 
+Pickup item JSON keeps `weight_kg` as the warga estimate. `actual_kg` stays null
+until the collector records a weighing result; legacy weighed requests are read
+with their old `weight_kg` value as the actual-weight fallback.
+
 ## Resources
 
 All responses use `{"success": true, "data": ...}`. CRUD requests use JSON:
@@ -106,9 +113,10 @@ All responses use `{"success": true, "data": ...}`. CRUD requests use JSON:
 | `users` | `name`, `email`, `phone`, `role`, `status`, `password` (hashed server-side), profile image path |
 | `addresses` | `user_id`, `label`, `detail`, `kelurahan`, `kecamatan`, `patokan`, `is_primary` |
 | `materials` | `name`, `category`, `emoji`, `price_min`, `price_max`, `index_price` |
+| `material_price_history` | material price snapshots and recording time |
 | `collectors` | account/profile, opening hours, categories, rating, availability, private KTP/shop image paths |
 | `collector_prices` | `collector_id`, `material_id`, `price` |
-| `pickup_requests` | owner, collector, address snapshot, schedule, status, item snapshot, estimate and optional private photo path |
+| `pickup_requests` | owner, optional collector, address snapshot, schedule/timestamps, status, item snapshot, estimate and optional private photo path |
 | `transactions` | completed request, final weight/value, commission and detail snapshot |
 | `topups` | collector, amount, sender, status, note and private proof image path |
 | `disputes` | request, complaint, resolution, penalty and status |

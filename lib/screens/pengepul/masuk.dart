@@ -94,7 +94,8 @@ class _PengepulMasukState extends State<PengepulMasuk> {
         .where(
           (request) => status == null
               ? request.status == 'selesai' || request.status == 'dibatalkan'
-              : request.status == status,
+              : request.status == status ||
+                    (tab == 1 && request.status == 'dijemput'),
         )
         .toList();
   }
@@ -109,6 +110,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
   (String, Tone) _status(String status) => switch (status) {
     'menunggu' => ('Menunggu Respons', Tone.orange),
     'dijadwalkan' => ('Dijadwalkan', Tone.sky),
+    'dijemput' => ('Sedang Dijemput', Tone.sky),
     'ditimbang' => ('Menunggu Konfirmasi', Tone.violet),
     'dibatalkan' => ('Dibatalkan', Tone.slate),
     _ => ('Selesai', Tone.merk),

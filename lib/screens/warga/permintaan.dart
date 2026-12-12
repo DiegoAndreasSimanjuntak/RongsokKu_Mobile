@@ -21,20 +21,33 @@ class BarangData {
   final String emoji, nama;
   final int harga;
   final int? materialId;
+  final double? actualKg;
   double kg;
-  BarangData(this.emoji, this.nama, this.harga, num kg, {this.materialId})
-    : kg = kg.toDouble();
-  BarangData copy() =>
-      BarangData(emoji, nama, harga, kg, materialId: materialId);
+  BarangData(
+    this.emoji,
+    this.nama,
+    this.harga,
+    num kg, {
+    this.materialId,
+    this.actualKg,
+  }) : kg = kg.toDouble();
+  BarangData copy() => BarangData(
+    emoji,
+    nama,
+    harga,
+    kg,
+    materialId: materialId,
+    actualKg: actualKg,
+  );
 }
 
-enum StatusP { menunggu, dijadwalkan, ditimbang, selesai, dibatalkan }
+enum StatusP { menunggu, dijadwalkan, dijemput, ditimbang, selesai, dibatalkan }
 
 /// Data permintaan penjemputan (hanya untuk tampilan).
 class PermintaanData {
   int? id;
   final int userId;
-  final int collectorId;
+  final int? collectorId;
   final String kode, lapak, alamat;
   String tanggal;
   Map<String, dynamic> addressData;
@@ -43,6 +56,7 @@ class PermintaanData {
   int jam; // indeks [jamList]
   String catatan, alasan;
   String photoImage;
+  String? scheduledAt, pickedAt, weighedAt, completedAt, cancelledBy;
   List<BarangData> barang;
   double? beratFinal;
   int? nilaiFinal;
@@ -56,7 +70,7 @@ class PermintaanData {
     required this.barang,
     this.id,
     this.userId = 0,
-    this.collectorId = 0,
+    this.collectorId,
     this.tanggal = '',
     this.addressData = const {},
     this.alamat =
@@ -64,6 +78,11 @@ class PermintaanData {
     this.catatan = '',
     this.alasan = '',
     this.photoImage = '',
+    this.scheduledAt,
+    this.pickedAt,
+    this.weighedAt,
+    this.completedAt,
+    this.cancelledBy,
     this.beratFinal,
     this.nilaiFinal,
   });
@@ -98,6 +117,11 @@ class PermintaanData {
     catatan: catatan,
     alasan: alasan,
     photoImage: photoImage,
+    scheduledAt: scheduledAt,
+    pickedAt: pickedAt,
+    weighedAt: weighedAt,
+    completedAt: completedAt,
+    cancelledBy: cancelledBy,
     tanggal: tanggal,
     addressData: Map<String, dynamic>.from(addressData),
     beratFinal: beratFinal,
@@ -128,6 +152,7 @@ class PermintaanData {
             int.tryParse(item['price']?.toString() ?? '') ?? 0,
             double.tryParse(item['weight_kg']?.toString() ?? '') ?? 0,
             materialId: int.tryParse(item['material_id']?.toString() ?? ''),
+            actualKg: double.tryParse(item['actual_kg']?.toString() ?? ''),
           ),
         )
         .toList();
@@ -149,6 +174,11 @@ class PermintaanData {
       beratFinal: model.finalWeight,
       nilaiFinal: model.finalTotal,
       photoImage: model.photoImage,
+      scheduledAt: model.scheduledAt,
+      pickedAt: model.pickedAt,
+      weighedAt: model.weighedAt,
+      completedAt: model.completedAt,
+      cancelledBy: model.cancelledBy,
     );
   }
 
@@ -167,6 +197,7 @@ class PermintaanData {
             'material_id': item.materialId,
             'price': item.harga,
             'weight_kg': item.kg,
+            'actual_kg': item.actualKg,
           },
         )
         .toList();
@@ -188,6 +219,11 @@ class PermintaanData {
       finalWeight: beratFinal,
       finalTotal: nilaiFinal,
       photoImage: photoImage,
+      scheduledAt: scheduledAt,
+      pickedAt: pickedAt,
+      weighedAt: weighedAt,
+      completedAt: completedAt,
+      cancelledBy: cancelledBy,
     );
   }
 }
@@ -218,6 +254,7 @@ const jamList = ['07.00–09.00', '09.00–11.00', '13.00–15.00', '15.00–17.
 (String, Tone) statusInfo(StatusP s) => switch (s) {
   StatusP.menunggu => ('Menunggu Respons', Tone.orange),
   StatusP.dijadwalkan => ('Dijadwalkan', Tone.sky),
+  StatusP.dijemput => ('Sedang Dijemput', Tone.sky),
   StatusP.ditimbang => ('Menunggu Konfirmasi', Tone.violet),
   StatusP.selesai => ('Selesai', Tone.merk),
   StatusP.dibatalkan => ('Dibatalkan', Tone.slate),
@@ -796,6 +833,7 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
     final step = switch (p.status) {
       StatusP.menunggu => 1,
       StatusP.dijadwalkan => 2,
+      StatusP.dijemput => 3,
       StatusP.ditimbang => 4,
       StatusP.selesai => 6,
       StatusP.dibatalkan => 0,

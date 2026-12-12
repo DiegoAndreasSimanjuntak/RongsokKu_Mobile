@@ -32,10 +32,16 @@ class _TimbangScreenState extends State<TimbangScreen> {
       _items.addAll(request.items.map(Map<String, dynamic>.from));
       for (final item in _items) {
         _ctrl.add(
-          TextEditingController(text: item['weight_kg']?.toString() ?? '0'),
+          TextEditingController(
+            text:
+                item['actual_kg']?.toString() ??
+                item['weight_kg']?.toString() ??
+                '0',
+          ),
         );
       }
-      _muatSaldo(request.collectorId);
+      final collectorId = request.collectorId;
+      if (collectorId != null) _muatSaldo(collectorId);
     }
   }
 
@@ -109,7 +115,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
     }
     final updatedItems = [
       for (int index = 0; index < _items.length; index++)
-        {..._items[index], 'weight_kg': _kg(index)},
+        {..._items[index], 'actual_kg': _kg(index)},
     ];
     final totalWeight = [
       for (int index = 0; index < _items.length; index++) _kg(index),
@@ -128,8 +134,13 @@ class _TimbangScreenState extends State<TimbangScreen> {
       notes: request.notes,
       cancelReason: request.cancelReason,
       items: updatedItems,
-      estimatedWeight: totalWeight,
-      estimatedTotal: _total,
+      scheduledAt: request.scheduledAt,
+      pickedAt: request.pickedAt,
+      weighedAt: request.weighedAt,
+      completedAt: request.completedAt,
+      cancelledBy: request.cancelledBy,
+      estimatedWeight: request.estimatedWeight,
+      estimatedTotal: request.estimatedTotal,
       finalWeight: totalWeight,
       finalTotal: _total,
       photoImage: request.photoImage,
