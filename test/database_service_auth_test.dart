@@ -1,0 +1,89 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:rongsokku_mobile/models/user_model.dart';
+import 'package:rongsokku_mobile/services/database_service.dart';
+
+void main() {
+  final service = DatabaseService.instance;
+
+  tearDown(() {
+    service.currentUser = null;
+    service.onSessionExpired = null;
+  });
+
+  test(
+    '401 clears the session, notifies the app, and preserves API message',
+    () async {
+      service.currentUser = const UserModel(
+        id: 8,
+        name: 'Warga',
+        email: 'warga@example.test',
+        phone: '',
+        role: 'warga',
+        sessionToken: 'expired-token',
+      );
+      var sessionExpiredCalls = 0;
+      service.onSessionExpired = () => sessionExpiredCalls++;
+
+      await http.runWithClient(
+        () async {
+          await expectLater(
+            service.getUsers(),
+            throwsA(
+              isA<DatabaseException>()
+                  .having((error) => error.statusCode, 'statusCode', 401)
+                  .having((error) => error.message, 'message', 'Sesi berakhir'),
+            ),
+          );
+        },
+        () => MockClient((request) async {
+          expect(request.headers['authorization'], 'Bearer expired-token');
+          return http.Response(
+            jsonEncode({'success': false, 'message': 'Sesi berakhir'}),
+            401,
+          );
+        }),
+      );
+
+      expect(service.currentUser, isNull);
+      expect(sessionExpiredCalls, 1);
+    },
+  );
+
+  test('409 exposes the API message and status code', () async {
+    service.currentUser = const UserModel(
+      id: 8,
+      name: 'Warga',
+      email: 'warga@example.test',
+      phone: '',
+      role: 'warga',
+      sessionToken: 'valid-token',
+    );
+
+    await http.runWithClient(
+      () async {
+        await expectLater(
+          service.getUsers(),
+          throwsA(
+            isA<DatabaseException>()
+                .having((error) => error.statusCode, 'statusCode', 409)
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'Permintaan sudah diambil',
+                ),
+          ),
+        );
+      },
+      () => MockClient((_) async {
+        return http.Response(
+          jsonEncode({'success': false, 'message': 'Permintaan sudah diambil'}),
+          409,
+        );
+      }),
+    );
+  });
+}

@@ -15,7 +15,8 @@ import '../models/user_model.dart';
 
 class DatabaseException implements Exception {
   final String message;
-  const DatabaseException(this.message);
+  final int? statusCode;
+  const DatabaseException(this.message, {this.statusCode});
 
   @override
   String toString() => message;
@@ -53,7 +54,16 @@ class DatabaseService {
     defaultValue: 'http://10.0.2.2/rongsokku_api/api.php',
   );
   static const Duration _timeout = Duration(seconds: 15);
-  UserModel? currentUser;
+  UserModel? _currentUser;
+  bool _sessionExpiredHandled = false;
+  void Function()? onSessionExpired;
+
+  UserModel? get currentUser => _currentUser;
+
+  set currentUser(UserModel? user) {
+    _currentUser = user;
+    if (user != null) _sessionExpiredHandled = false;
+  }
 
   Uri _uri(String resource, {Map<String, String> query = const {}}) {
     return Uri.parse(
@@ -81,7 +91,10 @@ class DatabaseService {
     ...privateMediaHeaders,
   };
 
-  Map<String, dynamic> _decode(http.Response response) {
+  Map<String, dynamic> _decode(
+    http.Response response, {
+    bool handleUnauthorized = true,
+  }) {
     final dynamic decoded;
     try {
       decoded = jsonDecode(response.body);
@@ -90,8 +103,16 @@ class DatabaseService {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final message = decoded is Map ? decoded['message']?.toString() : null;
+      if (response.statusCode == 401 && handleUnauthorized) {
+        currentUser = null;
+        if (!_sessionExpiredHandled) {
+          _sessionExpiredHandled = true;
+          onSessionExpired?.call();
+        }
+      }
       throw DatabaseException(
         message?.isNotEmpty == true ? message! : 'HTTP ${response.statusCode}',
+        statusCode: response.statusCode,
       );
     }
     if (decoded is! Map<String, dynamic>) {
@@ -107,11 +128,12 @@ class DatabaseService {
 
   Future<T> _request<T>(
     Future<http.Response> Function() send,
-    T Function(Map<String, dynamic>) parse,
-  ) async {
+    T Function(Map<String, dynamic>) parse, {
+    bool handleUnauthorized = true,
+  }) async {
     try {
       final response = await send().timeout(_timeout);
-      final body = _decode(response);
+      final body = _decode(response, handleUnauthorized: handleUnauthorized);
       final data = body['data'];
       if (data is! Map<String, dynamic>) {
         throw const DatabaseException('Data API tidak ditemukan.');
@@ -396,13 +418,27 @@ class DatabaseService {
     TransaksiModel item, {
     File? photoImage,
   }) {
+    final data = {
+      'collector_id': item.collectorId,
+      'pickup_date': item.pickupDate,
+      'time_slot': item.timeSlot,
+      'address': item.address,
+      'notes': item.notes,
+      'items': [
+        for (final material in item.items)
+          {
+            'material_id': material['material_id'],
+            'weight_kg': material['weight_kg'],
+          },
+      ],
+    };
     if (photoImage == null) {
-      return _create('pickup_requests', item.toMap(), TransaksiModel.fromMap);
+      return _create('pickup_requests', data, TransaksiModel.fromMap);
     }
     return _request(() async {
       final request = http.MultipartRequest('POST', _uri('pickup_requests'))
         ..headers.addAll(_uploadHeaders)
-        ..fields['payload'] = jsonEncode(item.toMap())
+        ..fields['payload'] = jsonEncode(data)
         ..files.add(
           await http.MultipartFile.fromPath('photo_image', photoImage.path),
         );
@@ -410,8 +446,21 @@ class DatabaseService {
     }, TransaksiModel.fromMap);
   }
 
-  Future<TransaksiModel> updateTransaksi(int id, TransaksiModel item) =>
-      _update('pickup_requests', id, item.toMap(), TransaksiModel.fromMap);
+  Future<TransaksiModel> editPickupRequest(
+    int id, {
+    required List<Map<String, dynamic>> items,
+    required String pickupDate,
+    required String timeSlot,
+    required String notes,
+  }) => _update('pickup_requests', id, {
+    'items': [
+      for (final item in items)
+        {'material_id': item['material_id'], 'weight_kg': item['weight_kg']},
+    ],
+    'pickup_date': pickupDate,
+    'time_slot': timeSlot,
+    'notes': notes,
+  }, TransaksiModel.fromMap);
   Future<TransaksiModel> pickupAction(
     int id,
     String action, {
@@ -492,9 +541,10 @@ class DatabaseService {
   Future<UserModel> login(String email, String password) => _request(
     () => http.post(
       _uri('auth', query: {'action': 'login'}),
-      headers: const {'Content-Type': 'application/json; charset=utf-8'},
+      headers: _jsonHeaders,
       body: jsonEncode({'email': email, 'password': password}),
     ),
     UserModel.fromMap,
+    handleUnauthorized: false,
   );
 }

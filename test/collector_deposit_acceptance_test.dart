@@ -60,39 +60,52 @@ void main() {
     expect(collectorCanAcceptRequests(balance), isFalse);
   });
 
-  test('request updates include the authenticated collector session', () async {
-    DatabaseService.instance.currentUser = const UserModel(
-      id: 2,
-      name: 'Collector',
-      email: 'collector@example.com',
-      phone: '',
-      role: 'pengepul',
-      sessionToken: 'collector-session',
-    );
-    addTearDown(() => DatabaseService.instance.currentUser = null);
+  test(
+    'request edits authenticate and omit status and locked prices',
+    () async {
+      DatabaseService.instance.currentUser = const UserModel(
+        id: 2,
+        name: 'Collector',
+        email: 'collector@example.com',
+        phone: '',
+        role: 'pengepul',
+        sessionToken: 'collector-session',
+      );
+      addTearDown(() => DatabaseService.instance.currentUser = null);
 
-    await http.runWithClient(
-      () async {
-        final saved = await DatabaseService.instance.updateTransaksi(
-          8,
-          const TransaksiModel(
-            id: 8,
-            code: 'RSK-8',
-            userId: 1,
-            collectorId: 2,
+      await http.runWithClient(
+        () async {
+          final saved = await DatabaseService.instance.editPickupRequest(
+            8,
+            items: const [
+              {'material_id': 3, 'weight_kg': 4},
+            ],
             pickupDate: '2026-12-11',
             timeSlot: '08.00-10.00',
-            status: 'dijadwalkan',
-          ),
-        );
-        expect(saved.status, 'dijadwalkan');
-      },
-      () => MockClient((request) async {
-        expect(request.headers['authorization'], 'Bearer collector-session');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        body['id'] = 8;
-        return http.Response(jsonEncode({'success': true, 'data': body}), 200);
-      }),
-    );
-  });
+            notes: 'Ambil di garasi',
+          );
+          expect(saved.id, 8);
+        },
+        () => MockClient((request) async {
+          expect(request.headers['authorization'], 'Bearer collector-session');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body.keys.toSet(), {
+            'items',
+            'pickup_date',
+            'time_slot',
+            'notes',
+          });
+          expect(body['items'], [
+            {'material_id': 3, 'weight_kg': 4},
+          ]);
+          body['id'] = 8;
+          body['status'] = 'dijadwalkan';
+          return http.Response(
+            jsonEncode({'success': true, 'data': body}),
+            200,
+          );
+        }),
+      );
+    },
+  );
 }

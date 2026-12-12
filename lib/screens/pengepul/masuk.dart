@@ -6,6 +6,7 @@ import '../../widgets.dart';
 import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
 import '../../models/sengketa_model.dart';
+import '../../utils/pickup_ui_logic.dart';
 import '../../widgets/sengketa_status_info.dart';
 import 'shell.dart';
 
@@ -21,6 +22,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
   List<TransaksiModel> _requests = [];
   Map<int, SengketaModel> _disputes = {};
   bool _loading = true;
+  final Set<int> _busyRequests = {};
 
   static const _tabNames = ['Baru', 'Jadwal', 'Jemput', 'Riwayat'];
 
@@ -84,23 +86,55 @@ class _PengepulMasukState extends State<PengepulMasuk> {
   }
 
   List<TransaksiModel> _requestsFor(int tab) {
-    final status = switch (tab) {
-      0 => 'menunggu',
-      1 => 'dijadwalkan',
-      2 => 'ditimbang',
-      _ => null,
-    };
     return _requests
-        .where(
-          (request) => status == null
-              ? request.status == 'selesai' || request.status == 'dibatalkan'
-              : request.status == status ||
-                    (tab == 1 && request.status == 'dijemput'),
-        )
+        .where((request) => requestMatchesCollectorTab(tab, request.status))
         .toList();
   }
 
   int _countFor(int tab) => _requestsFor(tab).length;
+
+  Future<void> _jalankanAksi(
+    TransaksiModel request,
+    String action, {
+    String? reason,
+  }) async {
+    if (request.id == null || _busyRequests.contains(request.id)) return;
+    setState(() => _busyRequests.add(request.id!));
+    try {
+      await DatabaseService.instance.pickupAction(
+        request.id!,
+        action,
+        body: action == 'reject' ? {'reason': reason} : const {},
+      );
+      if (!mounted) return;
+      toast(context, switch (action) {
+        'accept' => 'Permintaan berhasil diterima',
+        'reject' => 'Permintaan ditolak',
+        'pickup' => 'Penjemputan dimulai',
+        _ => 'Status permintaan diperbarui',
+      });
+      await _muat();
+    } catch (error) {
+      if (!mounted) return;
+      if (error is DatabaseException && error.statusCode == 409) {
+        toast(context, 'Permintaan sudah diambil pengepul lain');
+      } else {
+        toast(context, 'Gagal memperbarui permintaan: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busyRequests.remove(request.id));
+    }
+  }
+
+  Future<void> _tolak(TransaksiModel request) async {
+    final reason = await askReasonDialog(
+      context,
+      title: 'Tolak permintaan',
+      confirm: 'Tolak',
+    );
+    if (reason == null || !mounted) return;
+    await _jalankanAksi(request, 'reject', reason: reason);
+  }
 
   Future<void> _bukaPermintaan(TransaksiModel request) async {
     await Navigator.pushNamed(context, R.timbang, arguments: request);
@@ -111,7 +145,7 @@ class _PengepulMasukState extends State<PengepulMasuk> {
     'menunggu' => ('Menunggu Respons', Tone.orange),
     'dijadwalkan' => ('Dijadwalkan', Tone.sky),
     'dijemput' => ('Sedang Dijemput', Tone.sky),
-    'ditimbang' => ('Menunggu Konfirmasi', Tone.violet),
+    'ditimbang' => ('Menunggu konfirmasi warga', Tone.violet),
     'dibatalkan' => ('Dibatalkan', Tone.slate),
     _ => ('Selesai', Tone.merk),
   };
@@ -243,6 +277,15 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                               ) ??
                               0),
                     );
+                    final hasFinalWeight =
+                        request.status == 'ditimbang' ||
+                        request.status == 'selesai';
+                    final displayedWeight = hasFinalWeight
+                        ? request.finalWeight ?? weight
+                        : weight;
+                    final displayedTotal = hasFinalWeight
+                        ? request.finalTotal ?? request.estimatedTotal
+                        : request.estimatedTotal;
                     final dispute = request.id == null
                         ? null
                         : _disputes[request.id];
@@ -256,10 +299,53 @@ class _PengepulMasukState extends State<PengepulMasuk> {
                           schedule:
                               '${_tanggal(request.pickupDate)} · ${request.timeSlot}',
                           summary:
-                              '${request.items.length} jenis · ±${weight.toStringAsFixed(1)} kg',
-                          amount: '± ${rupiah(request.estimatedTotal)}',
-                          onTap: () => _bukaPermintaan(request),
+                              '${request.items.length} jenis · ${hasFinalWeight ? '' : '±'}${displayedWeight.toStringAsFixed(1)} kg',
+                          amount:
+                              '${hasFinalWeight ? '' : '± '}${rupiah(displayedTotal)}',
+                          onTap: null,
                         ),
+                        if (request.status == 'menunggu' ||
+                            request.status == 'dijadwalkan' ||
+                            request.status == 'dijemput') ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              if (request.status == 'menunggu') ...[
+                                Expanded(
+                                  child: OutlineButton(
+                                    label: 'Tolak',
+                                    onTap: _busyRequests.contains(request.id)
+                                        ? () {}
+                                        : () => _tolak(request),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 2,
+                                  child: PrimaryButton(
+                                    label: 'Terima & Jadwalkan',
+                                    onTap: _busyRequests.contains(request.id)
+                                        ? () {}
+                                        : () =>
+                                              _jalankanAksi(request, 'accept'),
+                                  ),
+                                ),
+                              ] else
+                                Expanded(
+                                  child: PrimaryButton(
+                                    label: request.status == 'dijadwalkan'
+                                        ? 'Mulai Jemput'
+                                        : 'Input Timbang',
+                                    onTap: _busyRequests.contains(request.id)
+                                        ? () {}
+                                        : request.status == 'dijadwalkan'
+                                        ? () => _jalankanAksi(request, 'pickup')
+                                        : () => _bukaPermintaan(request),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
                         if (dispute != null) ...[
                           const SizedBox(height: 8),
                           SengketaStatusInfo(sengketa: dispute),

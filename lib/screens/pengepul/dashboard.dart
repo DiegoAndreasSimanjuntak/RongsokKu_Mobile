@@ -79,11 +79,15 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
     }
   }
 
-  Future<void> _updateRequest(TransaksiModel request, String status) async {
+  Future<void> _updateRequest(
+    TransaksiModel request,
+    String action, {
+    String? reason,
+  }) async {
     if (request.id == null || _updating) return;
     setState(() => _updating = true);
     try {
-      if (status == 'dijadwalkan') {
+      if (action == 'accept') {
         final balance = await DatabaseService.instance.getCollectorBalance(
           _collectorId,
         );
@@ -99,12 +103,11 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
       }
       final savedRequest = await DatabaseService.instance.pickupAction(
         request.id!,
-        status == 'dijadwalkan' ? 'accept' : 'reject',
-        body: status == 'dijadwalkan'
-            ? const {}
-            : const {'reason': 'Ditolak oleh pengepul'},
+        action,
+        body: action == 'reject' ? {'reason': reason} : const {},
       );
-      if (savedRequest.status != status) {
+      final expectedStatus = action == 'accept' ? 'dijadwalkan' : 'dibatalkan';
+      if (savedRequest.status != expectedStatus) {
         throw const DatabaseException(
           'Status permintaan belum berhasil diperbarui.',
         );
@@ -117,12 +120,17 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
       });
       toast(
         context,
-        status == 'dijadwalkan'
+        action == 'accept'
             ? 'Permintaan berhasil diterima'
             : 'Permintaan ditolak',
       );
     } catch (error) {
-      if (mounted) toast(context, 'Gagal memperbarui permintaan: $error');
+      if (!mounted) return;
+      if (error is DatabaseException && error.statusCode == 409) {
+        toast(context, 'Permintaan sudah diambil pengepul lain');
+      } else {
+        toast(context, 'Gagal memperbarui permintaan: $error');
+      }
     } finally {
       if (mounted) setState(() => _updating = false);
     }
@@ -268,9 +276,7 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
                       Expanded(
                         child: OutlineButton(
                           label: 'Tolak',
-                          onTap: _updating
-                              ? () {}
-                              : () => _updateRequest(request, 'dibatalkan'),
+                          onTap: _updating ? () {} : () => _tolak(request),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -280,7 +286,7 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
                           label: 'Terima & Jadwalkan',
                           onTap: _updating
                               ? () {}
-                              : () => _updateRequest(request, 'dijadwalkan'),
+                              : () => _updateRequest(request, 'accept'),
                         ),
                       ),
                     ],
@@ -289,6 +295,16 @@ class _PengepulDashboardState extends State<PengepulDashboard> {
               ],
             ),
     );
+  }
+
+  Future<void> _tolak(TransaksiModel request) async {
+    final reason = await askReasonDialog(
+      context,
+      title: 'Tolak permintaan',
+      confirm: 'Tolak',
+    );
+    if (reason == null || !mounted) return;
+    await _updateRequest(request, 'reject', reason: reason);
   }
 }
 

@@ -79,8 +79,7 @@ class _Ajukan1State extends State<Ajukan1Screen> {
             _tab == 0
                 ? 'Pengepul terdekat dari Adiarsa Timur, urut jarak. Harga yang '
                       'tampil adalah harga beli lapak saat ini.'
-                : 'Permintaanmu disiarkan ke semua pengepul dalam radius 5 km. '
-                      'Pengepul pertama yang mengambil akan menjemput.',
+                : 'Ajukan tanpa memilih pengepul; permintaan dapat diambil pengepul terverifikasi.',
             style: T.s,
           ),
           const SizedBox(height: 12),
@@ -104,17 +103,23 @@ class _Ajukan1State extends State<Ajukan1Screen> {
               ),
               const SizedBox(height: 12),
             ],
+          if (_tab == 1)
+            const InfoBox(
+              icon: LucideIcons.info,
+              text:
+                  'Pengepul yang mengambil akan menjemput; harga dikunci sesuai indeks.',
+            ),
         ],
       ),
       bottomNavigationBar: BottomActions(
         child: PrimaryButton(
           label: 'Lanjut ke Barang',
-          onTap: _lapak.isEmpty
+          onTap: _tab == 0 && _lapak.isEmpty
               ? () => toast(context, 'Pilih pengepul sebelum melanjutkan')
               : () => Navigator.pushNamed(
                   context,
                   R.a2,
-                  arguments: _lapak[_pilih],
+                  arguments: _tab == 0 ? _lapak[_pilih] : null,
                 ),
         ),
       ),
@@ -285,6 +290,7 @@ class _Ajukan2State extends State<Ajukan2Screen> {
   List<BarangModel> _barang = [];
   final _qty = <int, int>{};
   final _prices = <int, int>{};
+  bool _initialized = false;
   bool _loading = true;
 
   int get _totalKg => _qty.values.fold(0, (a, b) => a + b);
@@ -296,7 +302,8 @@ class _Ajukan2State extends State<Ajukan2Screen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_collector != null) return;
+    if (_initialized) return;
+    _initialized = true;
     _collector = ModalRoute.of(context)?.settings.arguments as PengepulModel?;
     _muat();
   }
@@ -381,15 +388,17 @@ class _Ajukan2State extends State<Ajukan2Screen> {
             ),
             child: Row(
               children: [
-                const Icon(
-                  LucideIcons.store,
+                Icon(
+                  _collector == null ? LucideIcons.radio : LucideIcons.store,
                   size: 16,
                   color: AppColors.merk700,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${_collector?.name ?? 'Pengepul'} · ${_collector?.distanceKm.toStringAsFixed(1) ?? '0.0'} km',
+                    _collector == null
+                        ? 'Permintaan terbuka'
+                        : '${_collector!.name} · ${_collector!.distanceKm.toStringAsFixed(1)} km',
                     style: T.label.copyWith(color: AppColors.merk800),
                   ),
                 ),
@@ -428,16 +437,18 @@ class _Ajukan2State extends State<Ajukan2Screen> {
                 emoji: item.emoji,
                 name: item.name,
                 price: _price(item),
+                referencePrice: _collector == null,
                 qty: _qty[item.id] ?? 0,
                 onChanged: (value) => setState(() => _qty[item.id!] = value),
               ),
               const SizedBox(height: 12),
             ],
-          const InfoBox(
+          InfoBox(
             icon: LucideIcons.info,
-            text:
-                'Harga dikunci saat permintaan dikirim. Berat final '
-                'mengikuti hasil timbang di tempat.',
+            text: _collector == null
+                ? 'Harga acuan (indeks). Harga dikunci sesuai indeks saat permintaan dikirim.'
+                : 'Harga dikunci saat permintaan dikirim. Berat final '
+                      'mengikuti hasil timbang di tempat.',
           ),
         ],
       ),
@@ -469,12 +480,14 @@ class _BarangRow extends StatelessWidget {
   final String emoji;
   final String name;
   final int price;
+  final bool referencePrice;
   final int qty;
   final ValueChanged<int> onChanged;
   const _BarangRow({
     required this.emoji,
     required this.name,
     required this.price,
+    this.referencePrice = false,
     required this.qty,
     required this.onChanged,
   });
@@ -496,9 +509,12 @@ class _BarangRow extends StatelessWidget {
                 Text(name, style: T.bodyBold),
                 const SizedBox(height: 2),
                 Text(
-                  '${rupiah(price)} /kg',
+                  referencePrice
+                      ? 'Harga acuan (indeks)'
+                      : '${rupiah(price)} /kg',
                   style: T.s.copyWith(color: AppColors.nilai700),
                 ),
+                if (referencePrice) Text('${rupiah(price)} /kg', style: T.s),
               ],
             ),
           ),
@@ -704,8 +720,8 @@ class _Ajukan3State extends State<Ajukan3Screen> {
 
   Future<void> _kirimPermintaan() async {
     final user = DatabaseService.instance.currentUser;
-    if (user?.id == null || _collector?.id == null) {
-      toast(context, 'Masuk dan pilih pengepul sebelum mengirim permintaan');
+    if (user?.id == null) {
+      toast(context, 'Masuk sebelum mengirim permintaan');
       return;
     }
     if (_addresses.isEmpty || _items.isEmpty) {
@@ -729,13 +745,12 @@ class _Ajukan3State extends State<Ajukan3Screen> {
     final date = _tanggalHariIni.add(Duration(days: _hari + 1));
     final dateOnly =
         '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    final code = 'RSK-${DateTime.now().millisecondsSinceEpoch}';
     try {
       await DatabaseService.instance.createTransaksi(
         TransaksiModel(
-          code: code,
+          code: '',
           userId: user!.id!,
-          collectorId: _collector!.id!,
+          collectorId: _collector?.id,
           status: 'menunggu',
           pickupDate: dateOnly,
           timeSlot: _jamList[_jam],

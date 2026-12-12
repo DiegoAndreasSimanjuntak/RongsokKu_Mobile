@@ -712,6 +712,46 @@ Future<bool> confirmDialog(
   return ok ?? false;
 }
 
+Future<String?> askReasonDialog(
+  BuildContext context, {
+  required String title,
+  required String confirm,
+}) async {
+  final controller = TextEditingController();
+  try {
+    return await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Tulis alasan',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final reason = controller.text.trim();
+              if (reason.isNotEmpty) Navigator.pop(ctx, reason);
+            },
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+  } finally {
+    controller.dispose();
+  }
+}
+
 /// Notifikasi singkat di bawah layar.
 void toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
@@ -1023,7 +1063,7 @@ class DayPicker extends StatelessWidget {
 class StatusTracker extends StatelessWidget {
   static const labels = [
     'Diajukan',
-    'Dijadwal',
+    'Dijadwalkan',
     'Dijemput',
     'Ditimbang',
     'Selesai',

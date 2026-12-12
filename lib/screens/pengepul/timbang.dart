@@ -111,7 +111,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
     }
     setState(() => _saving = true);
     try {
-      await DatabaseService.instance.pickupAction(
+      final saved = await DatabaseService.instance.pickupAction(
         request!.id!,
         'weigh',
         body: {
@@ -125,8 +125,11 @@ class _TimbangScreenState extends State<TimbangScreen> {
         },
       );
       if (!mounted) return;
-      toast(context, 'Hasil timbang berhasil dikirim ke warga');
-      Navigator.pop(context);
+      toast(
+        context,
+        'Hasil timbang ${rupiah(saved.finalTotal ?? 0)} berhasil dikirim ke warga',
+      );
+      Navigator.pop(context, saved);
     } catch (error) {
       if (mounted) toast(context, 'Gagal menyimpan hasil timbang: $error');
     } finally {
@@ -283,7 +286,7 @@ class _TimbangScreenState extends State<TimbangScreen> {
               child: Column(
                 children: [
                   _SumRow(
-                    'Total dibayar ke warga',
+                    'Pratinjau total dibayar ke warga',
                     rupiah(total),
                     style: T.bodyBold,
                   ),

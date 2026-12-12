@@ -6,6 +6,7 @@ import '../../widgets.dart';
 import '../../models/transaksi_model.dart';
 import '../../models/sengketa_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/pickup_ui_logic.dart';
 import '../../widgets/sengketa_status_info.dart';
 import 'shell.dart';
 
@@ -588,9 +589,13 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
         return;
       }
       try {
-        final saved = await DatabaseService.instance.updateTransaksi(
+        final edited = r.toModel();
+        final saved = await DatabaseService.instance.editPickupRequest(
           p.id!,
-          r.toModel(),
+          items: edited.items,
+          pickupDate: edited.pickupDate,
+          timeSlot: edited.timeSlot,
+          notes: edited.notes,
         );
         if (!mounted) return;
         setState(() => p = PermintaanData.fromModel(saved));
@@ -808,14 +813,7 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
   Widget build(BuildContext context) {
     final (label, tone) = statusInfo(p.status);
     final batal = p.status == StatusP.dibatalkan;
-    final step = switch (p.status) {
-      StatusP.menunggu => 1,
-      StatusP.dijadwalkan => 2,
-      StatusP.dijemput => 3,
-      StatusP.ditimbang => 4,
-      StatusP.selesai => 6,
-      StatusP.dibatalkan => 0,
-    };
+    final step = pickupTrackerStep(p.status.name);
     return Scaffold(
       appBar: subBar(p.kode, p.lapak),
       body: ListView(
@@ -838,13 +836,18 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
                   InfoBox(
                     icon: LucideIcons.circleX,
                     title: 'Permintaan dibatalkan',
-                    text: 'Alasan: ${p.alasan.isEmpty ? '-' : p.alasan}',
+                    text:
+                        'Dibatalkan oleh ${_pembatalOleh(p.cancelledBy)}. '
+                        'Alasan: ${p.alasan.isEmpty ? '-' : p.alasan}',
                     bg: AppColors.rose50,
                     fg: AppColors.rose600,
                     textColor: AppColors.slate600,
                   )
                 else
-                  StatusTracker(current: step, activeColor: AppColors.merk600),
+                  StatusTracker(
+                    current: step ?? 1,
+                    activeColor: AppColors.merk600,
+                  ),
               ],
             ),
           ),
@@ -1049,6 +1052,13 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
           : null,
     );
   }
+
+  String _pembatalOleh(String? actor) => switch (actor) {
+    'warga' => 'warga',
+    'pengepul' => 'pengepul',
+    'sistem' => 'sistem',
+    _ => 'pihak yang tidak diketahui',
+  };
 }
 
 class _InfoRow extends StatelessWidget {

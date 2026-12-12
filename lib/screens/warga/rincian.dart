@@ -5,6 +5,7 @@ import '../../models/transaksi_model.dart';
 import '../../routes.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
+import '../../utils/pickup_ui_logic.dart';
 import '../../widgets.dart';
 import '../../widgets/private_photo_card.dart';
 import '../../widgets/sengketa_status_info.dart';
@@ -70,8 +71,12 @@ class _RincianScreenState extends State<RincianScreen> {
     if (requestId == null) return;
     setState(() => _saving = true);
     try {
-      await DatabaseService.instance.pickupAction(requestId, 'confirm');
+      final saved = await DatabaseService.instance.pickupAction(
+        requestId,
+        'confirm',
+      );
       if (!mounted) return;
+      setState(() => _request = saved);
       toast(context, 'Transaksi berhasil dikonfirmasi');
       Navigator.pushNamed(context, R.dampak);
     } catch (error) {
@@ -148,10 +153,56 @@ class _RincianScreenState extends State<RincianScreen> {
     _ => status,
   };
 
+  Widget _weightWarning(Map<String, dynamic> item) {
+    final estimatedKg = double.tryParse(item['weight_kg']?.toString() ?? '');
+    final actualKg = double.tryParse(item['actual_kg']?.toString() ?? '');
+    if (estimatedKg == null || actualKg == null) {
+      return const SizedBox.shrink();
+    }
+    final difference = pickupWeightDifference(
+      estimatedKg: estimatedKg,
+      actualKg: actualKg,
+    );
+    if (difference == null) return const SizedBox.shrink();
+    final name = item['name']?.toString() ?? 'Barang';
+    final direction = difference.aboveEstimate ? 'di atas' : 'di bawah';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.nilai50,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            LucideIcons.triangleAlert,
+            size: 16,
+            color: AppColors.nilai700,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Berat $name ${difference.percentage.toStringAsFixed(0)}% '
+              '$direction estimasi. Ini hanya peringatan. Cek kembali '
+              'timbangan bersama pengepul sebelum konfirmasi.',
+              style: T.s.copyWith(color: AppColors.nilai700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final request = _request;
     final total = request?.finalTotal ?? request?.estimatedTotal ?? 0;
+    final trackerStep = request == null
+        ? null
+        : pickupTrackerStep(request.status);
     return Scaffold(
       appBar: subBar(
         request?.code ?? 'Rincian Transaksi',
@@ -178,8 +229,27 @@ class _RincianScreenState extends State<RincianScreen> {
                         _statusLabel(request.status),
                         tone: request.status == 'selesai'
                             ? Tone.merk
+                            : request.status == 'dibatalkan'
+                            ? Tone.rose
                             : Tone.violet,
                       ),
+                      const SizedBox(height: 12),
+                      if (request.status == 'dibatalkan')
+                        InfoBox(
+                          icon: LucideIcons.circleX,
+                          title: 'Permintaan dibatalkan',
+                          text:
+                              'Dibatalkan oleh ${request.cancelledBy ?? 'pihak yang tidak diketahui'}. '
+                              'Alasan: ${request.cancelReason.isEmpty ? '-' : request.cancelReason}',
+                          bg: AppColors.rose50,
+                          fg: AppColors.rose600,
+                          textColor: AppColors.slate600,
+                        )
+                      else if (trackerStep != null)
+                        StatusTracker(
+                          current: trackerStep,
+                          activeColor: AppColors.merk600,
+                        ),
                       const SizedBox(height: 14),
                       Text(
                         'Jadwal · ${request.pickupDate} · ${request.timeSlot}',
@@ -274,6 +344,7 @@ class _RincianScreenState extends State<RincianScreen> {
                             ],
                           ),
                         ),
+                        _weightWarning(request.items[i]),
                       ],
                       const Sep(),
                       const SizedBox(height: 12),

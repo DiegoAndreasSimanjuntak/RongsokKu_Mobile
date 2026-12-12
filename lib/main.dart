@@ -29,9 +29,23 @@ import 'screens/admin/sengketa.dart';
 import 'screens/admin/topup.dart';
 import 'screens/admin/menu.dart';
 import 'screens/admin/harga.dart';
+import 'services/database_service.dart';
+import 'widgets.dart';
+
+final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   runApp(const RongsokKuApp());
+}
+
+void _handleExpiredSession() {
+  final navigator = _navigatorKey.currentState;
+  if (navigator == null) return;
+  navigator.pushNamedAndRemoveUntil(R.masuk, (_) => false);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = _navigatorKey.currentContext;
+    if (context != null) toast(context, 'Sesi berakhir, silakan masuk lagi');
+  });
 }
 
 class RongsokKuApp extends StatelessWidget {
@@ -39,7 +53,9 @@ class RongsokKuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    DatabaseService.instance.onSessionExpired = _handleExpiredSession;
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'RongsokKu',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),

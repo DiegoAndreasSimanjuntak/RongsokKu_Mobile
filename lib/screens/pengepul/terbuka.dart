@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../models/barang_model.dart';
 import '../../models/transaksi_model.dart';
+import '../../routes.dart';
 import '../../services/database_service.dart';
 import '../../theme.dart';
+import '../../utils/pickup_ui_logic.dart';
 import '../../widgets.dart';
 import 'shell.dart';
 
@@ -19,6 +21,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
   final List<TransaksiModel> _requests = [];
   final Map<int, String> _categories = {};
   int _collectorId = 0;
+  String _collectorDistrict = '';
   bool _loading = true;
   final Set<int> _busy = {};
 
@@ -42,9 +45,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
       }
       final collectorId = collectors.first.id!;
       final data = await Future.wait([
-        DatabaseService.instance.getTransaksi(
-          filters: {'collector_id': '$collectorId'},
-        ),
+        DatabaseService.instance.getTransaksi(filters: const {'open': '1'}),
         DatabaseService.instance.getBarang(),
       ]);
       final requests = data[0] as List<TransaksiModel>;
@@ -52,6 +53,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
       if (!mounted) return;
       setState(() {
         _collectorId = collectorId;
+        _collectorDistrict = collectors.first.district;
         _requests
           ..clear()
           ..addAll(requests.where((request) => request.status == 'menunggu'));
@@ -69,22 +71,44 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
     }
   }
 
-  List<TransaksiModel> get _shown => _requests.where((request) {
-    if (_filter == 0) return true;
-    final category = const [
-      'Kertas',
-      'Plastik',
-      'Logam',
-      'Elektronik',
-    ][_filter - 1];
-    return request.items.any((item) {
-      final id = int.tryParse(item['material_id']?.toString() ?? '');
-      return _categories[id] == category;
-    });
-  }).toList();
+  List<TransaksiModel> get _shown => _requests
+      .where(
+        (request) => openRequestMatchesFilter(
+          request,
+          const ['Semua', 'Kecamatan saya', 'Logam', 'Elektronik'][_filter],
+          collectorDistrict: _collectorDistrict,
+          materialCategories: _categories,
+        ),
+      )
+      .toList();
+
+  void _saldoKurang() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Saldo deposit minimal Rp 50.000 untuk menerima permintaan.',
+          ),
+          action: SnackBarAction(
+            label: 'Dompet',
+            onPressed: () => Navigator.pushNamed(context, R.dompet),
+          ),
+        ),
+      );
+  }
 
   Future<void> _ambil(TransaksiModel request) async {
     if (request.id == null || _busy.contains(request.id)) return;
+    final confirmed = await confirmDialog(
+      context,
+      title: 'Ambil permintaan ini?',
+      message: 'Permintaan akan dijadwalkan untuk lapak Anda.',
+      confirm: 'Ambil',
+      danger: false,
+      icon: LucideIcons.packageCheck,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _busy.add(request.id!));
     try {
       final balance = await DatabaseService.instance.getCollectorBalance(
@@ -92,10 +116,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
       );
       if (!mounted) return;
       if (!collectorCanAcceptRequests(balance)) {
-        toast(
-          context,
-          'Saldo deposit minimal ${rupiah(minimumCollectorDeposit)} untuk menerima permintaan.',
-        );
+        _saldoKurang();
         return;
       }
       await DatabaseService.instance.pickupAction(request.id!, 'accept');
@@ -103,7 +124,15 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
       toast(context, 'Permintaan ${request.code} diterima');
       await _muat();
     } catch (error) {
-      if (mounted) toast(context, 'Gagal mengambil permintaan: $error');
+      if (!mounted) return;
+      if (error is DatabaseException && error.statusCode == 409) {
+        toast(context, 'Permintaan sudah diambil pengepul lain');
+      } else if (error is DatabaseException &&
+          error.message.toLowerCase().contains('saldo')) {
+        _saldoKurang();
+      } else {
+        toast(context, 'Gagal mengambil permintaan: $error');
+      }
     } finally {
       if (mounted) setState(() => _busy.remove(request.id));
     }
@@ -119,15 +148,14 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
         children: [
           const InfoBox(
             icon: LucideIcons.zap,
-            title: 'Permintaan tanpa pengepul tujuan',
+            title: 'Permintaan di wilayah layanan',
             text:
-                'Warga di radius 5 km menyiarkan barangnya. Ambil sebelum '
-                'lapak lain.',
+                'Warga mengajukan tanpa pengepul tujuan. Ambil sebelum lapak lain.',
             textColor: AppColors.slate600,
           ),
           const SizedBox(height: 12),
           FilterChips(
-            items: const ['Semua', 'Kertas', 'Plastik', 'Logam', 'Elektronik'],
+            items: const ['Semua', 'Kecamatan saya', 'Logam', 'Elektronik'],
             selected: _filter,
             onSelected: (i) => setState(() => _filter = i),
           ),
@@ -148,6 +176,9 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
               _OpenCard(
                 code: request.code,
                 ago: '${request.pickupDate} · ${request.timeSlot}',
+                district:
+                    request.address['kecamatan']?.toString() ??
+                    'Kecamatan tidak diketahui',
                 place: request.address['detail']?.toString() ?? 'Alamat warga',
                 tags: request.items
                     .map(
@@ -171,6 +202,7 @@ class _TerbukaScreenState extends State<TerbukaScreen> {
 class _OpenCard extends StatelessWidget {
   final String code;
   final String ago;
+  final String district;
   final String place;
   final List<String> tags;
   final String value;
@@ -178,6 +210,7 @@ class _OpenCard extends StatelessWidget {
   const _OpenCard({
     required this.code,
     required this.ago,
+    required this.district,
     required this.place,
     required this.tags,
     required this.value,
@@ -216,7 +249,15 @@ class _OpenCard extends StatelessWidget {
                 color: AppColors.merk600,
               ),
               const SizedBox(width: 6),
-              Expanded(child: Text(place, style: T.bodyBold)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(district, style: T.bodyBold),
+                    Text(place, style: T.s),
+                  ],
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
