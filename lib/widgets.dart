@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'utils/pickup_ui_logic.dart';
 import 'theme.dart';
 
 // ───────────────────────────── Tombol ─────────────────────────────
@@ -226,7 +227,14 @@ class StatusPill extends StatelessWidget {
             decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(text, style: T.label.copyWith(color: fg)),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: T.label.copyWith(color: fg),
+            ),
+          ),
         ],
       ),
     );
@@ -717,38 +725,117 @@ Future<String?> askReasonDialog(
   required String title,
   required String confirm,
 }) async {
-  final controller = TextEditingController();
-  try {
-    return await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Tulis alasan',
-            border: OutlineInputBorder(),
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _ReasonDialog(title: title, confirm: confirm),
+  );
+}
+
+class _ReasonDialog extends StatefulWidget {
+  final String title;
+  final String confirm;
+
+  const _ReasonDialog({required this.title, required this.confirm});
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final reason = _controller.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'Alasan wajib diisi.');
+      return;
+    }
+    Navigator.pop(context, reason);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      maxLines: 3,
+      onChanged: (value) {
+        if (_error != null && value.trim().isNotEmpty) {
+          setState(() => _error = null);
+        }
+      },
+      decoration: InputDecoration(
+        hintText: 'Tulis alasan',
+        border: const OutlineInputBorder(),
+        errorText: _error,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(onPressed: _submit, child: Text(widget.confirm)),
+    ],
+  );
+}
+
+class WeightWarningBanner extends StatelessWidget {
+  final String name;
+  final double estimatedKg;
+  final double actualKg;
+
+  const WeightWarningBanner({
+    super.key,
+    required this.name,
+    required this.estimatedKg,
+    required this.actualKg,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final difference = pickupWeightDifference(
+      estimatedKg: estimatedKg,
+      actualKg: actualKg,
+    );
+    if (difference == null) return const SizedBox.shrink();
+    final direction = difference.aboveEstimate ? 'di atas' : 'di bawah';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.nilai50,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            LucideIcons.triangleAlert,
+            size: 16,
+            color: AppColors.nilai700,
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final reason = controller.text.trim();
-              if (reason.isNotEmpty) Navigator.pop(ctx, reason);
-            },
-            child: Text(confirm),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Berat $name ${difference.percentage.toStringAsFixed(0)}% '
+              '$direction estimasi. Ini hanya peringatan. Cek kembali '
+              'timbangan bersama pengepul sebelum konfirmasi.',
+              style: T.s.copyWith(color: AppColors.nilai700),
+            ),
           ),
         ],
       ),
     );
-  } finally {
-    controller.dispose();
   }
 }
 
@@ -989,74 +1076,103 @@ class QtyItemRow extends StatelessWidget {
   }
 }
 
-/// Pemilih tanggal jemput (5 hari ke depan).
-class DayPicker extends StatelessWidget {
-  static const days = [
-    ('Kam', '2'),
-    ('Jum', '3'),
-    ('Sab', '4'),
-    ('Min', '5'),
-    ('Sen', '6'),
-  ];
-  final int selected;
-  final ValueChanged<int> onSelected;
-  const DayPicker({
+/// Chip tanggal jemput yang dapat digulir secara horizontal.
+class PickupDatePicker extends StatelessWidget {
+  final List<PickupDateOption> dates;
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onSelected;
+
+  const PickupDatePicker({
     super.key,
-    required this.selected,
+    required this.dates,
+    required this.selectedDate,
     required this.onSelected,
   });
 
-  /// Label lengkap, mis. "Sab, 4 Okt".
-  static String label(int i) => '${days[i].$1}, ${days[i].$2} Okt';
-
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (int i = 0; i < days.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => onSelected(i),
-              child: Container(
-                height: 60,
-                decoration: BoxDecoration(
-                  color: i == selected ? AppColors.merk600 : AppColors.putih,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: i == selected
-                        ? AppColors.merk600
-                        : AppColors.slate200,
-                  ),
+    return SizedBox(
+      height: 60,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var index = 0; index < dates.length; index++) ...[
+              if (index > 0) const SizedBox(width: 8),
+              _PickupDateChip(
+                key: ValueKey<String>(
+                  'pickup-date-${formatPickupDate(dates[index].date)}',
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      days[i].$1,
-                      style: T.s.copyWith(
-                        color: i == selected
-                            ? AppColors.merk100
-                            : AppColors.slate500,
-                      ),
-                    ),
-                    Text(
-                      days[i].$2,
-                      style: T.m.copyWith(
-                        color: i == selected
-                            ? AppColors.putih
-                            : AppColors.slate900,
-                      ),
-                    ),
-                  ],
-                ),
+                option: dates[index],
+                selected:
+                    dates[index].date.year == selectedDate.year &&
+                    dates[index].date.month == selectedDate.month &&
+                    dates[index].date.day == selectedDate.day,
+                onTap: () => onSelected(dates[index].date),
               ),
-            ),
-          ),
-        ],
-      ],
+            ],
+          ],
+        ),
+      ),
     );
   }
+}
+
+class _PickupDateChip extends StatelessWidget {
+  final PickupDateOption option;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PickupDateChip({
+    super.key,
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        color: selected ? AppColors.merk600 : AppColors.putih,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? AppColors.merk600 : AppColors.slate200,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            option.weekdayLabel,
+            style: T.s.copyWith(
+              color: selected ? AppColors.merk100 : AppColors.slate500,
+            ),
+          ),
+          Text(
+            '${option.date.day}',
+            style: T.m.copyWith(
+              color: selected ? AppColors.putih : AppColors.slate900,
+            ),
+          ),
+          if (option.monthLabel != null)
+            Text(
+              option.monthLabel!,
+              style: T.s.copyWith(
+                color: selected ? AppColors.merk100 : AppColors.slate500,
+                fontSize: 10,
+                height: 1,
+              ),
+            )
+          else
+            const SizedBox(height: 12),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Pelacak status 5 langkah. [current] 1..5; langkah aktif berwarna [activeColor].
@@ -1691,10 +1807,20 @@ class RequestCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(code, style: T.label.copyWith(color: AppColors.slate500)),
-              StatusPill(status, tone: tone),
+              Expanded(
+                child: Text(
+                  code,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.label.copyWith(color: AppColors.slate500),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: StatusPill(status, tone: tone),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -1715,12 +1841,24 @@ class RequestCard extends StatelessWidget {
           const Sep(),
           const SizedBox(height: 10),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(summary, style: T.s.copyWith(color: AppColors.slate600)),
-              Text(
-                amount,
-                style: T.bodyBold.copyWith(color: AppColors.nilai700),
+              Expanded(
+                child: Text(
+                  summary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.s.copyWith(color: AppColors.slate600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  amount,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: T.bodyBold.copyWith(color: AppColors.nilai700),
+                ),
               ),
             ],
           ),

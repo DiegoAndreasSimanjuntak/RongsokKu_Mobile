@@ -418,7 +418,6 @@ class DatabaseService {
       ),
       (data) => data,
     );
-    currentUser = null;
   }
 
   Future<List<AddressModel>> getAddresses({

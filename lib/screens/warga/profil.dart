@@ -96,6 +96,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
   late ProfilData _profil;
   final _alamat = <AlamatData>[];
   bool _loading = true;
+  bool _deactivating = false;
 
   @override
   void initState() {
@@ -333,59 +334,31 @@ class _ProfilScreenState extends State<ProfilScreen> {
   }
 
   Future<void> _nonaktifkan() async {
+    if (_deactivating) return;
     final userId = DatabaseService.instance.currentUser?.id;
     if (userId == null) {
       toast(context, 'Sesi akun tidak tersedia. Silakan masuk lagi.');
       return;
     }
 
-    final passwordController = TextEditingController();
     final password = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Nonaktifkan Akun?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Akun tidak dapat digunakan untuk masuk lagi. Riwayat transaksi tetap tersimpan.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Kata sandi'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, passwordController.text),
-            child: const Text('Nonaktifkan'),
-          ),
-        ],
-      ),
+      builder: (_) => const _DeactivateAccountDialog(),
     );
-    passwordController.dispose();
     if (!mounted || password == null) return;
-    if (password.isEmpty) {
-      toast(context, 'Masukkan kata sandi untuk menonaktifkan akun.');
-      return;
-    }
-
+    final navigator = Navigator.of(context);
+    setState(() => _deactivating = true);
     try {
       await DatabaseService.instance.deactivateUser(userId, password);
       if (!mounted) return;
-      toast(context, 'Akun dinonaktifkan');
-      Navigator.pushNamedAndRemoveUntil(context, R.beranda, (r) => false);
+      await DatabaseService.instance.logout();
+      if (!mounted) return;
+      navigator.pushNamedAndRemoveUntil(R.beranda, (route) => false);
+      toast(navigator.context, 'Akun dinonaktifkan');
     } catch (error) {
       if (mounted) toast(context, 'Gagal menonaktifkan akun: $error');
+    } finally {
+      if (mounted) setState(() => _deactivating = false);
     }
   }
 
@@ -397,6 +370,10 @@ class _ProfilScreenState extends State<ProfilScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_deactivating) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+          ],
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -645,6 +622,64 @@ class _ProfilAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _DeactivateAccountDialog extends StatefulWidget {
+  const _DeactivateAccountDialog();
+
+  @override
+  State<_DeactivateAccountDialog> createState() =>
+      _DeactivateAccountDialogState();
+}
+
+class _DeactivateAccountDialogState extends State<_DeactivateAccountDialog> {
+  final _controller = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Nonaktifkan Akun?'),
+    content: Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Akun tidak dapat digunakan untuk masuk lagi. Riwayat transaksi tetap tersimpan.',
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _controller,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Kata sandi'),
+            validator: (value) => (value ?? '').isEmpty
+                ? 'Masukkan kata sandi untuk menonaktifkan akun.'
+                : null,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.pop(context, _controller.text);
+        },
+        child: const Text('Nonaktifkan'),
+      ),
+    ],
+  );
 }
 
 // ═══════════════════════════ UPDATE: Edit Profil ═══════════════════════════

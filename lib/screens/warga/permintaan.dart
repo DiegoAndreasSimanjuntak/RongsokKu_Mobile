@@ -52,7 +52,7 @@ class PermintaanData {
   String tanggal;
   Map<String, dynamic> addressData;
   StatusP status;
-  int hari; // indeks DayPicker
+  int hari; // fallback indeks tanggal untuk data lama
   int jam; // indeks [jamList]
   String catatan, alasan;
   String photoImage;
@@ -186,8 +186,7 @@ class PermintaanData {
     final date =
         DateTime.tryParse(tanggal) ??
         DateTime.now().add(Duration(days: hari + 1));
-    final dateOnly =
-        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final dateOnly = formatPickupDate(date);
     final itemMaps = barang
         .where((item) => item.kg > 0)
         .map(
@@ -229,24 +228,10 @@ class PermintaanData {
 }
 
 String _tanggalLabel(String value, int fallbackIndex) {
-  final date = DateTime.tryParse(value);
-  if (date == null) return DayPicker.label(fallbackIndex);
-  const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-  return '${weekdays[date.weekday - 1]}, ${date.day} ${months[date.month - 1]}';
+  return pickupDateLabel(
+    DateTime.tryParse(value) ??
+        DateTime.now().add(Duration(days: fallbackIndex)),
+  );
 }
 
 const jamList = ['07.00–09.00', '09.00–11.00', '13.00–15.00', '15.00–17.00'];
@@ -461,9 +446,16 @@ class _Card extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(p.kode, style: T.label.copyWith(color: AppColors.slate500)),
+              Expanded(
+                child: Text(
+                  p.kode,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.label.copyWith(color: AppColors.slate500),
+                ),
+              ),
+              const SizedBox(width: 8),
               StatusPill(label, tone: tone),
             ],
           ),
@@ -825,9 +817,11 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Status permintaan', style: T.bodyBold),
+                    const Expanded(
+                      child: Text('Status permintaan', style: T.bodyBold),
+                    ),
+                    const SizedBox(width: 8),
                     StatusPill(label, tone: tone),
                   ],
                 ),
@@ -880,8 +874,14 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
                           children: [
                             Text(b.nama, style: T.bodyBold),
                             Text(
-                              'est. ${b.kg} kg · × ${rupiah(b.harga)}',
+                              b.actualKg == null
+                                  ? 'est. ${b.kg} kg · × ${rupiah(b.harga)}'
+                                  : 'est. ${b.kg.toStringAsFixed(1)} kg → '
+                                        '${b.actualKg!.toStringAsFixed(1)} kg · '
+                                        '× ${rupiah(b.harga)}',
                               style: T.s,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
@@ -889,6 +889,12 @@ class _PermintaanDetailState extends State<PermintaanDetailScreen> {
                       Text(rupiah((b.kg * b.harga).round()), style: T.bodyBold),
                     ],
                   ),
+                  if (b.actualKg != null)
+                    WeightWarningBanner(
+                      name: b.nama,
+                      estimatedKg: b.kg,
+                      actualKg: b.actualKg!,
+                    ),
                 ],
                 const SizedBox(height: 12),
                 const Sep(),
@@ -1099,6 +1105,7 @@ class PermintaanEditScreen extends StatefulWidget {
 
 class _PermintaanEditState extends State<PermintaanEditScreen> {
   late PermintaanData p;
+  late DateTime _tanggalTerpilih;
   late final TextEditingController _catatan;
   bool _init = false;
 
@@ -1110,6 +1117,8 @@ class _PermintaanEditState extends State<PermintaanEditScreen> {
     p =
         (ModalRoute.of(context)?.settings.arguments as PermintaanData?) ??
         PermintaanData.empty();
+    final savedDate = DateTime.tryParse(p.tanggal) ?? DateTime.now();
+    _tanggalTerpilih = DateTime(savedDate.year, savedDate.month, savedDate.day);
     _catatan = TextEditingController(text: p.catatan);
   }
 
@@ -1124,12 +1133,17 @@ class _PermintaanEditState extends State<PermintaanEditScreen> {
       toast(context, 'Isi minimal 1 kg barang');
       return;
     }
+    p.tanggal = formatPickupDate(_tanggalTerpilih);
     p.catatan = _catatan.text.trim();
     Navigator.pop(context, p);
   }
 
   @override
   Widget build(BuildContext context) {
+    final tanggalJemput = buildPickupDateOptions(
+      now: DateTime.now(),
+      selectedDate: _tanggalTerpilih,
+    );
     return Scaffold(
       appBar: subBar('Edit Permintaan', p.kode),
       body: ListView(
@@ -1184,9 +1198,15 @@ class _PermintaanEditState extends State<PermintaanEditScreen> {
           const SizedBox(height: 6),
           const FieldLabel('Tanggal jemput'),
           const SizedBox(height: 8),
-          DayPicker(
-            selected: p.hari,
-            onSelected: (i) => setState(() => p.hari = i),
+          PickupDatePicker(
+            dates: tanggalJemput,
+            selectedDate: _tanggalTerpilih,
+            onSelected: (date) => setState(() {
+              _tanggalTerpilih = date;
+              p.hari = tanggalJemput.indexWhere(
+                (option) => option.date == date,
+              );
+            }),
           ),
           const SizedBox(height: 16),
           const FieldLabel('Rentang waktu'),

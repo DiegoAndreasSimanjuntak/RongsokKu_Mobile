@@ -12,6 +12,7 @@ import '../../models/address_model.dart';
 import '../../models/pengepul_model.dart';
 import '../../models/transaksi_model.dart';
 import '../../services/database_service.dart';
+import '../../utils/pickup_ui_logic.dart';
 
 const _langkah = ['Pilih Pengepul', 'Barang', 'Alamat & Jadwal'];
 
@@ -584,7 +585,7 @@ class Ajukan3Screen extends StatefulWidget {
 
 class _Ajukan3State extends State<Ajukan3Screen> {
   final DateTime _tanggalHariIni = DateUtils.dateOnly(DateTime.now());
-  int _hari = 2;
+  int _hari = 3;
   int _jam = 1;
   int _alamat = 0;
   final _catatan = TextEditingController();
@@ -742,9 +743,8 @@ class _Ajukan3State extends State<Ajukan3Screen> {
                   (num.tryParse(item['price']?.toString() ?? '') ?? 0))
               .round(),
     );
-    final date = _tanggalHariIni.add(Duration(days: _hari + 1));
-    final dateOnly =
-        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    final date = _tanggalHariIni.add(Duration(days: _hari));
+    final dateOnly = formatPickupDate(date);
     try {
       await DatabaseService.instance.createTransaksi(
         TransaksiModel(
@@ -806,7 +806,6 @@ class _Ajukan3State extends State<Ajukan3Screen> {
     }
   }
 
-  static const _namaHari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
   static const _jamList = [
     '07.00–09.00',
     '09.00–11.00',
@@ -816,10 +815,7 @@ class _Ajukan3State extends State<Ajukan3Screen> {
 
   @override
   Widget build(BuildContext context) {
-    final tanggalJemput = List.generate(
-      5,
-      (index) => _tanggalHariIni.add(Duration(days: index + 1)),
-    );
+    final tanggalJemput = buildPickupDateOptions(now: _tanggalHariIni);
     final estimatedWeight = _items.fold<double>(
       0,
       (sum, item) =>
@@ -887,50 +883,14 @@ class _Ajukan3State extends State<Ajukan3Screen> {
           const SizedBox(height: 16),
           const FieldLabel('Tanggal jemput'),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              for (int i = 0; i < tanggalJemput.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _hari = i),
-                    child: Container(
-                      height: 60,
-                      decoration: BoxDecoration(
-                        color: i == _hari ? AppColors.merk600 : AppColors.putih,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: i == _hari
-                              ? AppColors.merk600
-                              : AppColors.slate200,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            _namaHari[tanggalJemput[i].weekday - 1],
-                            style: T.s.copyWith(
-                              color: i == _hari
-                                  ? AppColors.merk100
-                                  : AppColors.slate500,
-                            ),
-                          ),
-                          Text(
-                            '${tanggalJemput[i].day}',
-                            style: T.m.copyWith(
-                              color: i == _hari
-                                  ? AppColors.putih
-                                  : AppColors.slate900,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          PickupDatePicker(
+            dates: tanggalJemput,
+            selectedDate: tanggalJemput[_hari].date,
+            onSelected: (date) => setState(
+              () => _hari = tanggalJemput.indexWhere(
+                (option) => option.date == date,
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           const FieldLabel('Rentang waktu'),

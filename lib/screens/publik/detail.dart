@@ -61,14 +61,6 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  String _initials(String value) => value
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty)
-      .take(2)
-      .map((part) => part[0].toUpperCase())
-      .join();
-
   Future<void> _salinNomorWhatsApp() async {
     final phone = _collector?.phone.trim() ?? '';
     if (phone.isEmpty) {
@@ -109,26 +101,7 @@ class _DetailScreenState extends State<DetailScreen> {
                   padding: const EdgeInsets.all(18),
                   child: Column(
                     children: [
-                      Row(
-                        children: [
-                          InitialAvatar(_initials(collector.name), size: 52),
-                          const SizedBox(width: 14),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                collector.name,
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const VerifiedBadge(showText: true),
-                            ],
-                          ),
-                        ],
-                      ),
+                      CollectorIdentityHeader(name: collector.name),
                       const SizedBox(height: 18),
                       Row(
                         children: [
@@ -341,6 +314,43 @@ class _DetailScreenState extends State<DetailScreen> {
       ),
     );
   }
+}
+
+class CollectorIdentityHeader extends StatelessWidget {
+  final String name;
+
+  const CollectorIdentityHeader({super.key, required this.name});
+
+  String get _initials => name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .take(2)
+      .map((part) => part[0].toUpperCase())
+      .join();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      InitialAvatar(_initials, size: 52),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            const VerifiedBadge(showText: true),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _HargaRow extends StatelessWidget {

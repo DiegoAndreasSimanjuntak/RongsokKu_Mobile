@@ -90,42 +90,10 @@ class _RincianScreenState extends State<RincianScreen> {
     final request = _request;
     final requestId = request?.id;
     if (requestId == null) return;
-    final controller = TextEditingController();
-    final formKey = GlobalKey<FormState>();
     final complaint = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ajukan sengketa'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: controller,
-            minLines: 3,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Jelaskan masalah',
-              alignLabelWithHint: true,
-            ),
-            validator: (value) =>
-                (value ?? '').trim().isEmpty ? 'Keterangan wajib diisi' : null,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              Navigator.pop(context, controller.text.trim());
-            },
-            child: const Text('Kirim'),
-          ),
-        ],
-      ),
+      builder: (_) => const _DisputeDialog(),
     );
-    controller.dispose();
     if (complaint == null || !mounted) return;
     setState(() => _saving = true);
     try {
@@ -159,40 +127,10 @@ class _RincianScreenState extends State<RincianScreen> {
     if (estimatedKg == null || actualKg == null) {
       return const SizedBox.shrink();
     }
-    final difference = pickupWeightDifference(
+    return WeightWarningBanner(
+      name: item['name']?.toString() ?? 'Barang',
       estimatedKg: estimatedKg,
       actualKg: actualKg,
-    );
-    if (difference == null) return const SizedBox.shrink();
-    final name = item['name']?.toString() ?? 'Barang';
-    final direction = difference.aboveEstimate ? 'di atas' : 'di bawah';
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.nilai50,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            LucideIcons.triangleAlert,
-            size: 16,
-            color: AppColors.nilai700,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Berat $name ${difference.percentage.toStringAsFixed(0)}% '
-              '$direction estimasi. Ini hanya peringatan. Cek kembali '
-              'timbangan bersama pengepul sebelum konfirmasi.',
-              style: T.s.copyWith(color: AppColors.nilai700),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -386,4 +324,54 @@ class _RincianScreenState extends State<RincianScreen> {
           : null,
     );
   }
+}
+
+class _DisputeDialog extends StatefulWidget {
+  const _DisputeDialog();
+
+  @override
+  State<_DisputeDialog> createState() => _DisputeDialogState();
+}
+
+class _DisputeDialogState extends State<_DisputeDialog> {
+  final _controller = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Ajukan sengketa'),
+    content: Form(
+      key: _formKey,
+      child: TextFormField(
+        controller: _controller,
+        minLines: 3,
+        maxLines: 5,
+        decoration: const InputDecoration(
+          labelText: 'Jelaskan masalah',
+          alignLabelWithHint: true,
+        ),
+        validator: (value) =>
+            (value ?? '').trim().isEmpty ? 'Keterangan wajib diisi' : null,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.pop(context, _controller.text.trim());
+        },
+        child: const Text('Kirim'),
+      ),
+    ],
+  );
 }
